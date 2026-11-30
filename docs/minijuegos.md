@@ -14,8 +14,11 @@ Falta probarlo **en la cabina** (lista de pendientes al final). Sin commit.
 ## Qué es
 
 La cabina lleva un **módulo PCA9685** (PWM por I2C, 0x40) que controla la
-intensidad de los **13 LEDs de los botones** del panel y, en el canal 13, el
-**relé del monedero**. Con eso se quieren tres cosas:
+intensidad de los **13 LEDs de los botones** del panel; en el canal 13, la
+**alimentación del monedero**, y en el 14 las **luces de la marquesina**. La
+marquesina no tiene orden propia: respira sola, del 15 % al 100 % en el menú y
+del 75 % al 100 % (más lenta) en juego, según la última orden fuera `A` o `B`, y
+escalada con el brillo global `L`. Con el panel se quieren tres cosas:
 
 1. **Atracción:** cuando AM+ está en el menú sin hacer nada, el panel corre
    animaciones de luces (las que ya hay en `ledArcadeTest.ino`).

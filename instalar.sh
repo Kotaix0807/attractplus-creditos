@@ -1396,7 +1396,8 @@ Description=Monedero de la cabina: rele por puerto serie (moneyBank.py)
 [Service]
 Type=simple
 WorkingDirectory=$AQUI/arduino
-ExecStart=$python $py
+# -u: sin buffer, para que sus print (LEDs, monedero...) lleguen al journal al momento
+ExecStart=$python -u $py
 Restart=always
 RestartSec=5
 

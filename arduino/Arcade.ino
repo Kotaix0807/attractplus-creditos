@@ -18,6 +18,11 @@
 //               del PC, que manda solo los que cambian
 //   X           apaga todos los LEDs (reinicio al entrar/salir del minijuego)
 //
+// La MARQUESINA (canal 14 del PCA) no tiene orden propia: respira sola. Fuerte y
+// lenta en el menu; en juego casi a tope, con una respiracion leve que no
+// distrae. "En juego" = la ultima orden fue B (botones del juego); A = menu.
+// Se escala con el brillo global (L), como los botones.
+//
 // La logica de los juegos NO vive aqui: el PC la lleva y pinta con P/X. Aqui solo
 // estan las animaciones de atraccion y la respiracion de los botones.
 //
@@ -31,6 +36,8 @@ Adafruit_PWMServoDriver pwm = Adafruit_PWMServoDriver(0x40);
 const int NUM_LEDS = 13;
 const int CANAL_MONEDERO = 13;    // canal del PCA9685: ALIMENTACION del monedero (via ULN). SIEMPRE encendida.
 const int PIN_ACEPTA_MONEDA = 2;  // rele (pin digital, aparte del PCA) que deja ENTRAR monedas. Lo manda el juego.
+const int CANAL_MARQUESINA = 14;  // luces de la marquesina (via ULN), respiran solas
+bool enJuego = false;             // ultima orden A (menu) o B (juego): decide como respira la marquesina
 bool monederoEncendido = false;
 int brilloGlobal = 255;        // escala de todos los LEDs (no del rele)
 int ultimoPintado[NUM_LEDS];   // ultimo valor crudo (0..4095) de cada P, para re-escalar en M_PINTA
@@ -106,7 +113,9 @@ void fijarMonedero(bool encendido) {
 }
 
 void apagarTodos() {
-  for (int i = 0; i < 16; i++) if (i != CANAL_MONEDERO) pwm.setPWM(i, 0, 4096);
+  // El monedero y la marquesina no son LEDs de los botones: no se apagan aqui.
+  for (int i = 0; i < 16; i++)
+    if (i != CANAL_MONEDERO && i != CANAL_MARQUESINA) pwm.setPWM(i, 0, 4096);
 }
 
 void fijarColumna(int col, int brillo) {
@@ -154,12 +163,14 @@ void procesarLinea() {
       break;
     case 'A': {
       int n = atoi(arg);
+      enJuego = false;
       if (n <= 0) { modo = M_OFF; apagarTodos(); }
       else { animActual = n; if (n == 8) ultimoCambioShow = millis(); cambiarModo(M_ANIM); }
       break;
     }
     case 'B': {
       unsigned m = (unsigned)strtol(arg, NULL, 16);
+      enJuego = true;   // B0 tambien: un juego sin botones declarados sigue siendo un juego
       if (m == 0) { modo = M_OFF; apagarTodos(); }
       else { mascaraBotones = m; cambiarModo(M_BOTONES); }
       break;
@@ -184,6 +195,15 @@ void procesarLinea() {
       modo = M_PINTA;
       break;
   }
+}
+
+// Marquesina: respira siempre, sea cual sea el modo de los botones.
+//   menu:  del 15% al 100%, ciclo de ~4 s
+//   juego: del 75% al 100%, ciclo de ~6 s (casi a tope, sin distraer)
+void animacionMarquesina() {
+  float s = (sin(millis() * (enJuego ? 0.001 : 0.0015)) + 1.0) * 0.5;  // 0..1
+  float suelo = enJuego ? 0.75 : 0.15;
+  fijarCanalFisico(CANAL_MARQUESINA, (int)((suelo + (1.0 - suelo) * s * s) * 4095.0));
 }
 
 // Respiracion suave de los botones que usa el juego (modo M_BOTONES)
@@ -536,6 +556,7 @@ void loop() {
     case M_PINTA:
       break; // los LEDs quedan como estan (apagados, o lo que pinto el PC)
   }
+  animacionMarquesina();
 
   delay(15);
 }
