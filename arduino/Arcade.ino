@@ -103,7 +103,12 @@ void fijarCanalFisico(int canalFisico, int brillo) {
   } else if (brillo >= 4095) {
     pwm.setPWM(canalFisico, 4096, 0);
   } else {
-    pwm.setPWM(canalFisico, 0, brillo);
+    // Cada canal se enciende en un punto distinto del ciclo (16 escalones de 256):
+    // si todos arrancan a la vez, sus picos de corriente se suman en un solo golpe
+    // que ensucia la masa y se ve como barras en el CRT. Mismo brillo; el PCA
+    // admite off < on (da la vuelta al ciclo).
+    int on = canalFisico * 256;
+    pwm.setPWM(canalFisico, on, (on + brillo) % 4096);
   }
 }
 
