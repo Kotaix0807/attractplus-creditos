@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registros — cabina</title>
+<link rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/picocss/2.0.6/pico.min.css">
+<style>
+  .barra { display:flex; gap:.6rem; flex-wrap:wrap; align-items:center; margin-bottom:.8rem; }
+  .barra > * { margin:0; width:auto; }
+  .barra input[type=search] { flex:1 1 12rem; }
+  .chip { font-size:.8rem; padding:.25rem .7rem; border-radius:99px; cursor:pointer;
+          border:1px solid var(--pico-muted-border-color); background:none;
+          color:inherit; margin:0; width:auto; }
+  .chip.on { background:var(--pico-primary-background); color:var(--pico-primary-inverse);
+             border-color:var(--pico-primary-background); }
+  .chip small { opacity:.7; }
+  pre { white-space:pre-wrap; word-break:break-word; font-size:.75rem; line-height:1.35;
+        max-height:70vh; overflow:auto; padding:.8rem; margin:0; }
+  .err { color:#e74c3c; }
+  #nota { font-size:.8rem; color:var(--pico-muted-color); min-height:1.2rem; }
+</style>
+</head>
+
+<body>
+<main class="container">
+  <nav><ul><li><a href="/">← Panel</a></li></ul><ul><li><strong>Registros</strong></li></ul></nav>
+
+  <div class="barra" id="fuentes"></div>
+
+  <div class="barra">
+    <input type="search" id="filtro" placeholder="Filtrar líneas (p. ej. error)">
+    <select id="n">
+      <option value="100">100 líneas</option>
+      <option value="300" selected>300 líneas</option>
+      <option value="1000">1000 líneas</option>
+    </select>
+    <label><input type="checkbox" id="auto" role="switch"> Auto (5 s)</label>
+    <button class="secondary" id="recargar">Recargar</button>
+    <button class="secondary" id="bajar">Descargar</button>
+    <button class="contrast" id="limpiar">Limpiar</button>
+  </div>
+  <div id="nota"></div>
+  <pre id="texto">Cargando…</pre>
+</main>
+
+<script>
+// Lee /api/registros* (el portero lo reenvia a la cabina). Misma sesion que el
+// panel; limpiar es una accion, asi que va con el token CSRF de /api/sesion.
+const $ = (id) => document.getElementById(id);
+let TOKEN = "", FUENTES = [], ACTUAL = "monedero", TEXTO = "", reloj = null;
+
+function tamano(t) {
+  if (t == null) return "";
+  if (typeof t === "string") return t.replace(/^.*take up /, "").replace(/ in the file system\.?$/, "");
+  if (t < 1024) return t + " B";
+  return t < 1048576 ? (t / 1024).toFixed(0) + " KB" : (t / 1048576).toFixed(1) + " MB";
+}
+
+function pintarFuentes() {
+  $("fuentes").innerHTML = "";
+  for (const f of FUENTES) {
+    const b = document.createElement("button");
+    b.className = "chip" + (f.id === ACTUAL ? " on" : "");
+    b.textContent = f.titulo + " ";
+    const s = document.createElement("small");
+    s.textContent = tamano(f.tamano);
+    b.appendChild(s);
+    b.onclick = () => { ACTUAL = f.id; pintarFuentes(); cargar(); };
+    $("fuentes").appendChild(b);
+  }
+  const f = FUENTES.find((x) => x.id === ACTUAL);
+  $("limpiar").hidden = !(f && f.limpiable);
+}
+
+function pintarTexto() {
+  const q = $("filtro").value.trim().toLowerCase();
+  const lineas = TEXTO.split("\n");
+  const vistas = q ? lineas.filter((l) => l.toLowerCase().includes(q)) : lineas;
+  $("texto").textContent = vistas.join("\n") || "(vacío)";
+  $("texto").scrollTop = $("texto").scrollHeight;   // lo ultimo, abajo
+}
+
+async function cargar() {
+  let r;
+  try { r = await fetch(`/api/registros/${ACTUAL}?n=${$("n").value}`); }
+  catch (e) { $("nota").textContent = "Sin conexión con la cabina."; return; }
+  if (r.status === 401) { location.href = "/"; return; }
+  const d = await r.json();
+  TEXTO = d.ok ? d.texto : (d.error || "error");
+  $("nota").textContent = "Actualizado " + new Date().toLocaleTimeString("es-CL");
+  pintarTexto();
+}
+
+async function inicio() {
+  const s = await fetch("/api/sesion").then((r) => r.ok ? r.json() : {}).catch(() => ({}));
+  if (!s.autenticado) {
+    $("texto").innerHTML = 'Inicia sesión primero en <a href="/">el panel</a>.';
+    return;
+  }
+  TOKEN = s.csrf;
+  FUENTES = await fetch("/api/registros").then((r) => r.json());
+  pintarFuentes();
+  cargar();
+}
+
+$("filtro").oninput = pintarTexto;
+$("n").onchange = cargar;
+$("recargar").onclick = cargar;
+$("auto").onchange = () => {
+  clearInterval(reloj);
+  reloj = $("auto").checked ? setInterval(cargar, 5000) : null;
+};
+$("bajar").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([TEXTO], { type: "text/plain" }));
+  a.download = `${ACTUAL}-${new Date().toISOString().slice(0, 19)}.txt`;
+  a.click();
+};
+$("limpiar").onclick = async () => {
+  const f = FUENTES.find((x) => x.id === ACTUAL);
+  if (!confirm(`¿Limpiar «${f.titulo}»? No se puede deshacer.`)) return;
+  const r = await fetch("/api/registros/limpiar", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": TOKEN },
+    body: JSON.stringify({ fuente: ACTUAL }),
+  });
+  const d = await r.json().catch(() => ({}));
+  $("nota").innerHTML = "";
+  const span = document.createElement("span");
+  span.className = d.ok ? "" : "err";
+  span.textContent = d.ok ? `Limpiado: ${d.nota}` : `No se pudo: ${d.error || r.status}`;
+  $("nota").appendChild(span);
+  FUENTES = await fetch("/api/registros").then((r) => r.json());
+  pintarFuentes();
+  cargar();
+};
+
+inicio();
+</script>
+</body>
+</html>

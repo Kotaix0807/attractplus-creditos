@@ -206,6 +206,14 @@ Además, `POST /api/sonido/prueba` (`{"canal": "izquierda|derecha|ambos"}`) da u
 tono de prueba, `POST /api/arduino/reiniciar` reinicia la placa y `POST /api/pulsar`
 (`{"control": "..."}`) es el joystick virtual del tester.
 
+**Registros** (`pi/web/registros.html`, desde el 2026-11-30; `panel/registros.py`):
+`GET /api/registros` lista las fuentes (`monedero`, `monedero_errores`, `panel`,
+`sistema`, `auditoria`, `minijuegos`) con su tamaño y si se pueden limpiar;
+`GET /api/registros/<fuente>?n=300` da las últimas `n` líneas (20-3000);
+`POST /api/registros/limpiar` (`{"fuente": "..."}`, con CSRF) limpia: borra los
+`arduino/log*.txt` menos el más nuevo, vacía los `.log` de `~/.attract` o deja
+la última semana del journal. `monedas.log` (los ingresos) no es una fuente.
+
 **Rutas quitadas el 2026-11-22** (ninguna página las usaba; decisión de Eloy):
 gestión de juegos (`/api/juegos/*`), modo mantenimiento, detener/iniciar el
 frontend, actualizar el repo, restaurar de fábrica, logs y su retención, ingresos

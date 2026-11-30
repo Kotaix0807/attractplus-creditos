@@ -25,6 +25,7 @@ from flask import Flask, Response, jsonify, request, session
 import acciones
 import botones
 import estado
+import registros
 from comun import ATTRACT, CONF, auditar, clave_correcta, entero, usuario_correcto
 
 app = Flask(__name__, static_folder=None)
@@ -287,6 +288,28 @@ def api_pulsar():
 @requiere_login
 def api_puntajes():
     return jsonify(estado.puntajes())
+
+
+# ---------------------------------------------------------------------------
+# Registros (pi/web/registros.html)
+# ---------------------------------------------------------------------------
+
+@app.get("/api/registros")
+@requiere_login
+def api_registros():
+    return jsonify(registros.lista())
+
+
+@app.get("/api/registros/<fuente>")
+@requiere_login
+def api_registro(fuente):
+    return jsonify(registros.leer(fuente, _arg_rango("n", 300, 20, 3000)))
+
+
+@app.post("/api/registros/limpiar")
+@requiere_csrf
+def api_registros_limpiar():
+    return jsonify(registros.limpiar(str(cuerpo().get("fuente", ""))))
 
 
 # ---------------------------------------------------------------------------
