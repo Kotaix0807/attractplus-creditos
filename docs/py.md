@@ -1417,8 +1417,9 @@ convertirse en un servicio de `systemd` de usuario); hoy se arranca a mano.
 Corresponde al diseño "monedero visible en el Arduino" descrito en
 `CLAUDE.md` — nótese que ese diseño está hoy **apagado** por defecto (la
 cabina usa monedas de verdad), así que este script, aunque sigue siendo
-correcto, no tiene nada que enseñar salvo que se reactive `GA_MONEDERO=1` y
-el plugin del frontend.
+correcto, no tiene nada que enseñar: el monedero compartido se quitó de
+`master` el 2026-11-30 (vive en las ramas `monedero-frontend` y
+`creditos-monedero-frontend`) y en `master` nadie escribe ya `creditos.txt`.
 
 ### 8.2 Uso
 

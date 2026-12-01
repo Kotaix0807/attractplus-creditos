@@ -147,51 +147,7 @@ do
 	igual('con nil dice que no lo sabe', d.dentro(), nil)
 end
 
-print('\n5. el sincronizador escribe el monedero en el juego')
-do
-	local ram = 0
-	local escrituras = 0
-	local sinc = M.sincronizador{
-		leer = function() return ram end,
-		escribir = function(v) ram = v; escrituras = escrituras + 1 end,
-		valor = 7, cada = 1,
-	}
-
-	igual('primer intento: escribe', sinc.frame(), 'pendiente')
-	igual('y la RAM ya lo tiene', ram, 7)
-	igual('al comprobarlo, hecho', sinc.frame(), 'hecho')
-	igual('no escribe de mas', escrituras, 1)
-	igual('y no sigue trabajando', sinc.frame(), 'hecho')
-end
-
-print('\n6. si la placa machaca el valor, reintenta y se rinde')
-do
-	local escrituras = 0
-	local sinc = M.sincronizador{
-		leer = function() return 0 end,             -- la placa lo borra siempre
-		escribir = function() escrituras = escrituras + 1 end,
-		valor = 3, intentos = 4, cada = 1,
-	}
-
-	local r
-	for i = 1, 20 do r = sinc.frame() end
-	igual('acaba rindiendose', r, 'rendido')
-	igual('tras los intentos pedidos', escrituras, 4)
-end
-
-print('\n7. una lectura que revienta no lo tumba')
-do
-	local sinc = M.sincronizador{
-		leer = function() error('sin memoria') end,
-		escribir = function() end,
-		valor = 1, intentos = 2, cada = 1,
-	}
-	local r
-	for i = 1, 10 do r = sinc.frame() end
-	igual('se rinde limpiamente', r, 'rendido')
-end
-
-print('\n8. la placa se deja asentar antes de contar')
+print('\n5. la placa se deja asentar antes de contar')
 do
 	local v = 176            -- basura de la RAM sin inicializar
 	local c = M.contador{ leer = function() return v end, asentar = 3 }
@@ -212,7 +168,7 @@ do
 	igual('tambien lo que se lleva el juego', c.consumido, 1)
 end
 
-print('\n9. al asentarse se quitan los creditos que nadie ha pagado')
+print('\n6. al asentarse se quitan los creditos que nadie ha pagado')
 do
 	local ram = 3            -- el pillo colo monedas antes de que corramos
 	local limpiado = nil
@@ -237,6 +193,53 @@ do
 
 	ram = 1; c.frame()
 	igual('a partir de ahi cuenta normal', c.entrado, 1)
+end
+
+print('\n7. leer y escribir el contador en creditos, no en bytes')
+do
+	-- Una RAM de mentira con read_u8/write_u8, como un espacio de MAME
+	local function ram(ini)
+		local m = { b = ini or {} }
+		function m:read_u8(d) return self.b[d] or 0 end
+		function m:write_u8(d, v) self.b[d] = v end
+		return m
+	end
+
+	local r = ram{ [0x10] = 7 }
+	local leer, escribir = M.acceso({ dir = 0x10 }, r)
+	igual('binario: se lee tal cual', leer(), 7)
+	escribir(3)
+	igual('y se escribe tal cual', r.b[0x10], 3)
+
+	r = ram{ [0x10] = 0x12 }
+	leer, escribir = M.acceso({ dir = 0x10, bcd = true }, r)
+	igual('BCD: 0x12 son 12 creditos', leer(), 12)
+	escribir(10)
+	igual('y 10 se escribe 0x10', r.b[0x10], 0x10)
+	r.b[0x10] = 0xB0
+	igual('un nibble que no es BCD se devuelve crudo', leer(), 0xB0)
+	escribir(150)
+	igual('el BCD topa en 99', r.b[0x10], 0x99)
+
+	r = ram{ [0x20] = 3, [0x21] = 1 }
+	leer, escribir = M.acceso({ dir = 0x20, decenas = 0x21 }, r)
+	igual('dos digitos: decenas*10 + unidades', leer(), 13)
+	escribir(27)
+	igual('y se reparten al escribir', r.b[0x21] * 10 + r.b[0x20], 27)
+
+	r = ram{ [0x20] = 0x30, [0x21] = 0x10 }
+	leer, escribir = M.acceso({ dir = 0x20, decenas = 0x21, nibble_alto = true }, r)
+	igual('digito en el nibble alto (berzerk)', leer(), 13)
+
+	r = ram{}
+	leer, escribir = M.acceso({ dir = 0x30, dirs = { 0x30, 0x40, 0x50 } }, r)
+	escribir(4)
+	ok('las copias se escriben todas', r.b[0x30] == 4 and r.b[0x40] == 4 and r.b[0x50] == 4)
+
+	r = ram{}
+	leer, escribir = M.acceso({ dir = 0x60, complemento = 0x61 }, r)
+	escribir(5)
+	igual('el complemento a 1 se escribe al lado (mk)', r.b[0x61], 0xFA)
 end
 
 print(string.format('\n=== memoria: %d ok, %d fallos ===', pasadas, fallos))

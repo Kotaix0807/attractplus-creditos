@@ -3,7 +3,7 @@
 -- de la partida.
 --
 -- La moneda fingida se hace sustituyendo la funcion que el vigilante usa para
--- leer el boton (monedero.lua no habla con MAME justamente para esto), y ademas
+-- leer el boton (el pulsador de entradas.lua no habla con MAME justamente para esto), y ademas
 -- se pulsa la entrada de verdad con set_value, para que el juego conceda el
 -- credito igual que se lo concederia a una persona.
 --
@@ -34,7 +34,7 @@ GA_PRUEBA_SUB = emu.add_machine_frame_notifier(function()
 end)
 
 -- Moneda fingida del jugador: se sustituye la funcion que el contador usa para
--- leer el boton (monedero.lua no habla con MAME justamente para esto) y ademas
+-- leer el boton (el pulsador de entradas.lua no habla con MAME justamente para esto) y ademas
 -- se pulsa la entrada de verdad con set_value, para que el juego conceda el
 -- credito igual que se lo concederia a una persona.
 local frames = {}

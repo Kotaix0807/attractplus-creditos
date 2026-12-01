@@ -47,9 +47,9 @@ Y un quinto que **no es código pero manda más que el código**:
 ```
 
 **Hoy la cabina va a monedas de verdad**: el plugin de créditos está
-desactivado y el monedero apagado. Sólo quedan en pie el arranque tapado y el
-aviso de salida. El sistema del monedero entero sigue montado y probado en la
-rama `monedero-frontend` de los dos repos.
+desactivado y el monedero compartido **quitado de `master`** (2026-11-30). El
+sistema del monedero entero sigue en las ramas `monedero-frontend` (frontend) y
+`creditos-monedero-frontend` (MAME).
 
 ---
 
@@ -61,9 +61,9 @@ Es el código fuente de Attract-Mode Plus. Lo nuestro es esto:
 |---|---|
 | `CLAUDE.md` | La memoria del proyecto: decisiones, mediciones y trampas. Única documentación que sigue en la raíz, porque es lo que Claude Code carga como instrucciones |
 | `docs/` | **Toda la demás documentación** (2026-09-13): `ESTRUCTURA.md` (este fichero), `lua.md`/`sh.md`/`py.md` (cada script explicado a fondo), `direcciones-ram.md` (cómo se localizan las direcciones de RAM de créditos y puntajes), `README.md` (índice) y los informes (`puntajes.md`, `INFORME-CREDITOS-NVRAM.md`) |
-| `config/plugins/Creditos.nut` | El monedero del frontend. **Desactivado** |
+| `config/plugins/Creditos.nut` | El monedero del frontend. **Desactivado y huérfano**: nadie lee ya `creditos.txt`. Candidato a podar |
 | `config/plugins/Arranque.nut` | Menú en la cabina para ajustar la carga de cada juego |
-| `arduino/moneyBank.py` | Demonio único del Arduino: manda por el puerto serie el estado del relé del monedero (`M0`/`M1`, de `monedero_switch`) y el saldo (`C<n>`, de `creditos.txt`). Corre como `monedero.service` |
+| `arduino/moneyBank.py` | Demonio único del Arduino: manda por el puerto serie el estado del relé del monedero (`M0`/`M1`, de `monedero_switch`) y los LEDs del panel (`botones_juego`, `aviso_led`). Corre como `monedero.service` |
 | `panel/` | El **panel web de control remoto** (teléfono/PC por Tailscale, entrando por la Pi). Backend de Claude; la GUI la hace Eloy en `pi/web/` (la sirve la Pi). `servidor.py` (Flask, API JSON: sólo las rutas que usan las páginas), `estado.py`, `acciones.py`, `monedas.py`, `botones.py`, `registros.py` (logs para la página de registros), `frontend.sh` (supervisor del FE). Corre como `panel.service`. Contrato en `docs/panel.md` |
 | `instalar.sh` | Instalador guiado con whiptail: dependencias, compilación, configuración, artes |
 | `cabina.sh` | Arranca el frontend en el CRT y devuelve el escritorio al salir |
@@ -113,7 +113,7 @@ repo surte efecto y la otra mitad no, y nada lo avisa:
 
 | pieza | de dónde la lee la cabina | ¿basta el pull? |
 |---|---|---|
-| `creditos.lua`, `ajustes.lua`, `arranque.dat`, `creditos.dat` | **del repo**, por ruta absoluta | **sí** |
+| `creditos/*.lua`, `arranque.dat`, `creditos.dat` | **del repo**, por ruta absoluta | **sí** |
 | `videos.sh`, `grabar.sh`, `video_comun.sh` | del repo, se lanzan a mano | **sí** |
 | `config/layouts/*`, `config/plugins/*`, `config/cabina/*` | de la copia en `~/.attract/` | **NO**, hay que copiar |
 
@@ -172,14 +172,25 @@ carga a los demás con `dofile`.
 
 | Fichero | Qué hace |
 |---|---|
-| `creditos.lua` | El principal: arranque tapado, cerrojo, aviso, monedero |
+| `creditos.lua` | El orquestador: monta los módulos y los llama en orden cada frame (`por_frame`) |
+| `config.lua` | Las variables `GA_*` y los ajustes de `arranque.dat`, ya resueltos |
 | `ajustes.lua` | Lee `arranque.dat` (los ajustes por juego) |
-| `cerrojo.lua` | Cierra el botón de moneda mientras la placa arranca |
-| `aviso.lua` | El cuadro de «dejas créditos dentro» al salir |
-| `memoria.lua` | Lee y escribe los créditos en la RAM del juego |
-| `monedero.lua` | La contabilidad del monedero. No habla con MAME, a propósito |
-| `comun.sh` | Trozos que comparten los scripts `.sh`. No se ejecuta: se carga con `.` |
+| `entradas.lua` | Buscar y leer botones; el pulsador con antirrebote |
+| `ficheros.lua` | Los ficheros de `~/.attract` (relé, display, LEDs, `monedas.log`, `panel_cmd`, `juego_actual`) |
+| `precio.lua` | La tarifa de este arranque (por juego, global, 1C/1C, free play por DIP) |
 | `tarifa.lua` | Entiende el DIP de tarifa (1 moneda = N créditos) |
+| `freeplay.lua` | El free play juego a juego: las tablas y las cinco vías |
+| `arranque.lua` | El arranque tapado (negro, turbo) y `nvram=0` |
+| `cerrojo.lua` | Cierra el botón de moneda mientras la placa arranca o está llena |
+| `aviso.lua` | El cuadro de «dejas créditos dentro» al salir |
+| `memoria.lua` | Lee y escribe los créditos en la RAM del juego (BCD, copias…) |
+| `panel.lua` | Las órdenes del panel web y el joystick virtual |
+| `grabar.lua` | Grabar vídeo (sólo con `GA_GRABAR` / `GA_GRABAR_TECLA`) |
+| `pantalla.lua` | Lo que se pinta encima del juego |
+| `comun.sh` | Trozos que comparten los scripts `.sh`. No se ejecuta: se carga con `.` |
+
+Dónde tocar para cambiar cada cosa: la tabla «Quiero cambiar X» al principio
+de `docs/lua.md`.
 
 ### Los dos ficheros de datos
 
@@ -252,8 +263,9 @@ cd ~/Dev/arcade/groovymame_src && PATH=/usr/lib/ccache:$PATH mold -run make -j10
 | `plugins/*.nut` | Los plugins **que de verdad corren** | Copias, no enlaces: hay que sincronizar |
 | `romlists/groovymame.txt` | La lista de juegos | La regenera AM+ |
 | `scraper/groovymame/…` | Marquesinas, capturas, flyers y ruedas | AM+ mira aquí solo, sin configurar rutas. Para un clon, el arte va con el nombre del **padre** |
-| `creditos.txt` | El monedero compartido | Hoy no se usa (monedas de verdad) |
-| `monedero_switch`, `creditos_juego` | Estado para el Arduino (relé, display) | Los escribe `creditos.lua`, los lee `moneyBank.py` |
+| `creditos.txt` | El monedero compartido | Ya no lo lee nadie en `master` (sólo el plugin huérfano) |
+| `monedero_switch`, `aviso_led`, `botones_juego` | Estado para el Arduino (relé, LEDs) | Los escribe `creditos.lua`, los lee `moneyBank.py` |
+| `creditos_juego` | Créditos dentro del juego en marcha | Lo escribe `creditos.lua`, lo lee el panel |
 | `puntajes.json` | Puntajes descifrados | Lo escribe `puntajes.py`; lo lee el panel |
 | `panel_cmd` | Buzón de órdenes del panel a MAME (`insertar N`, `salir`) | Lo lee y vacía `creditos.lua` por-frame (renombra antes de leer) |
 | `monedas.log` | Registro de monedas (ingresos) | Append; lo agrega el panel. `monedas × $100` |
@@ -306,13 +318,16 @@ destapó que faltaba copiar `modules/` — sin él el layout revienta con un
 
 ```bash
 cd creditos/pruebas
-./correr.sh          # 390 comprobaciones, sin emulador ni frontend (segundos)
-./aviso_mame.sh      # 56 dentro de MAME de verdad (minutos)
-./integracion.sh     # 9 con AM+ de verdad, bajo Xvfb (minutos)
+./correr.sh          # sin emulador ni frontend (segundos); incluye globales.sh
+./aviso_mame.sh      # dentro de MAME de verdad, con ~/.attract aislado (minutos)
 ```
 
-`correr.sh` es la que se pasa siempre. Las otras dos, cuando se toca el
-comportamiento dentro del emulador o del frontend.
+`correr.sh` es la que se pasa siempre; los `prueba_*.lua` (`prueba_pulsador`,
+`prueba_aviso`, `prueba_memoria`, `prueba_cerrojo`…) prueban los módulos que no
+hablan con MAME, y `globales.sh` caza globales no previstas (un módulo cargado
+con `dofile` no ve las `GA_*` del script de autoboot). `aviso_mame.sh`, cuando
+se toca el comportamiento dentro del emulador. `integracion.sh` (AM+ +
+monedero) se borró con el monedero.
 
 Para trastear con Squirrel sin arrancar AM+: `./sqhost juega.nut`.
 
@@ -323,7 +338,8 @@ Para trastear con Squirrel sin arrancar AM+: `./sqhost juega.nut`.
 | Rama | Qué es |
 |---|---|
 | `master` | Lo que corre hoy: monedas de verdad |
-| `monedero-frontend` | El sistema completo del monedero, por si se retoma |
+| `monedero-frontend` | El sistema completo del monedero (frontend), por si se retoma |
+| `creditos-monedero-frontend` | Su parte de MAME (`monedero.lua`, `GA_MONEDERO`…) |
 
 Están en los **dos** repos y hay que moverlas juntas.
 

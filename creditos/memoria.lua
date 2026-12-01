@@ -176,61 +176,78 @@ function M.contador(op)
 	return c
 end
 
--- Sincronizador: escribe el monedero directamente en el contador de creditos
--- del juego, en vez de simular monedas.
---
--- Es la mitad que faltaba del metodo del plugin hiscore de MAME: el lee su
--- fichero y lo vuelca en la RAM al arrancar. Aqui igual, con dos cuidados:
---
---   * Se comprueba que el valor se haya quedado puesto. Si la placa todavia
---     estaba inicializando su RAM, su propio codigo lo machaca; por eso se
---     reintenta unas cuantas veces antes de rendirse.
---   * Se respeta un tope: escribir 99 en un juego cuyo contador solo llega a 9
---     puede confundirlo.
---
--- Si no lo consigue, avisa y quien llama puede volver a las monedas de siempre.
-function M.sincronizador(op)
-	op = op or {}
+-- Donde vive el contador en esta maquina. El "espacio" de creditos.dat no
+-- siempre es de la CPU: puede ser un SHARE, escrito "<nombre>/share" como en
+-- hiscore.dat. Missile Command lo necesita: su mapa entero es un trampolin y
+-- leer por la CPU pasa por trampoline_r, que llama a load_madsel() y puede
+-- corromper su video (usa la MISMA memoria para variables y bitmap).
+-- Devuelve el espacio, o nil si no existe. Necesita MAME.
+function M.espacio(entrada)
+	local nombre, clase = entrada.espacio:match('([^/]*)/?([^/]*)')
+	if clase == 'share' then
+		return manager.machine.memory.shares[nombre]
+	end
+	local dev = manager.machine.devices[entrada.cpu]
+	return dev and dev.spaces[entrada.espacio]
+end
 
-	local s = {
-		leer      = op.leer,
-		escribir  = op.escribir,
-		valor     = math.max(0, math.floor(op.valor or 0)),
-		intentos  = math.max(1, math.floor(op.intentos or 6)),
-		cada      = math.max(1, math.floor(op.cada or 20)),
-		log       = op.log or function() end,
-		estado    = 'pendiente',
-		hechos    = 0,
-		reloj     = 0,
-	}
-
-	-- Devuelve 'pendiente', 'hecho' o 'rendido'
-	function s.frame()
-		if s.estado ~= 'pendiente' then return s.estado end
-
-		s.reloj = s.reloj + 1
-		if (s.reloj % s.cada) ~= 0 then return s.estado end
-
-		local ok, ahora = pcall(s.leer)
-		if ok and (ahora == s.valor) then
-			s.estado = 'hecho'
-			s.log('creditos sincronizados: el juego marca %d', s.valor)
-			return s.estado
-		end
-
-		if s.hechos >= s.intentos then
-			s.estado = 'rendido'
-			s.log('no consigo escribir los creditos (marca %s, queria %d)',
-				tostring(ok and ahora or '?'), s.valor)
-			return s.estado
-		end
-
-		s.hechos = s.hechos + 1
-		pcall(s.escribir, s.valor)
-		return s.estado
+-- Leer y escribir el contador en CREDITOS, no en bytes. Es el unico sitio por
+-- el que pasan todos (marcador, aviso, barrido, tope), asi que las rarezas de
+-- cada placa se traducen aqui:
+--   bcd          el byte va en decimal codificado: 0x10 es el credito 10.
+--                Un nibble > 9 no es BCD: la RAM aun no esta asentada, se
+--                devuelve el byte tal cual y que el asentamiento haga lo suyo.
+--   decenas      contador partido en dos bytes, cada uno 0-9 (Namco: mappy);
+--                con nibble_alto el digito va en el nibble alto (berzerk).
+--   dirs         varias copias: se lee la primera y se escriben todas.
+--   complemento  CMOS Midway (mk): al lado va el complemento a 1, se escribe
+--                tambien o la placa lo veria descuadrado.
+-- 'esp' es cualquier cosa con read_u8/write_u8, asi que se prueba sin MAME.
+function M.acceso(entrada, esp)
+	local function a_credito(b)
+		if not entrada.bcd then return b end
+		local alto, bajo = b // 16, b % 16
+		if (alto > 9) or (bajo > 9) then return b end
+		return (alto * 10) + bajo
 	end
 
-	return s
+	local function a_byte(n)
+		if not entrada.bcd then return n end
+		n = math.max(0, math.min(99, n))
+		return ((n // 10) * 16) + (n % 10)
+	end
+
+	local function leer()
+		if entrada.decenas then
+			local ub = esp:read_u8(entrada.dir)
+			local tb = esp:read_u8(entrada.decenas)
+			local u, t = ub, tb
+			if entrada.nibble_alto then u, t = ub // 16, tb // 16 end
+			if (u > 9) or (t > 9) then return ub end
+			return (t * 10) + u
+		end
+		return a_credito(esp:read_u8(entrada.dir))
+	end
+
+	local function escribir(v)
+		if entrada.decenas then
+			v = math.max(0, math.min(99, v))
+			local t, u = v // 10, v % 10
+			if entrada.nibble_alto then t, u = t * 16, u * 16 end
+			esp:write_u8(entrada.decenas, t)
+			esp:write_u8(entrada.dir, u)
+			return
+		end
+		local b = a_byte(v)
+		for _, d in ipairs(entrada.dirs or { entrada.dir }) do
+			esp:write_u8(d, b)
+		end
+		if entrada.complemento then
+			esp:write_u8(entrada.complemento, (0xFF - b) % 256)
+		end
+	end
+
+	return leer, escribir
 end
 
 return M

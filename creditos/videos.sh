@@ -169,17 +169,20 @@ hacer_tira() {
 # (negro) se descarta al cortar el clip desde video=.
 CREDITOS_LUA="${CREDITOS_LUA:-$AQUI/creditos.lua}"
 
+# Grabando, creditos.lua NO toca los ficheros de ~/.attract: moveria el rele
+# del monedero de verdad y apuntaria partidas en monedas.log (los ingresos).
+GA_APAGADOS=( GA_MONEDERO_SWITCH=off GA_CREDITOS_JUEGO=off GA_AVISO_LED=off
+	GA_PANEL_CMD=off GA_MONEDAS_LOG=off GA_JUEGO_ACTUAL=off GA_BOTONES_JUEGO=off )
+
 # Graba con MAME a un AVI crudo, arrancando el juego con creditos.lua.
 #   $1=juego  $2=segundos a grabar  $3=avi de salida  $4=log
 grabar_avi() {
-	local j="$1" segs="$2" avi="$3" log="$4" ga
-	ga=$(mktemp)   # monedero aislado: no tocar el de verdad al grabar
-	( cd "$MAME_DIR" && env GA_ARCHIVO="$ga" ${GA_VERBOSO:+GA_VERBOSO=1} \
+	local j="$1" segs="$2" avi="$3" log="$4"
+	( cd "$MAME_DIR" && env "${GA_APAGADOS[@]}" ${GA_VERBOSO:+GA_VERBOSO=1} \
 		xvfb-run -a "$MAME_BIN" "$j" -rompath "$ROMPATH" \
 		-video soft -sound none -noswitchres -window -resolution 640x480 \
 		-seconds_to_run "$segs" -nothrottle -aviwrite "$avi" \
 		-autoboot_script "$CREDITOS_LUA" -autoboot_delay 0 > "$log" 2>&1 )
-	rm -f "$ga"
 	[ -s "$avi" ]
 }
 
@@ -190,21 +193,19 @@ grabar_avi() {
 # video. El AVI resultante ES el clip: empieza en 0, dura 'dura' segundos.
 #   $1=juego  $2=inicio(salto)  $3=dura  $4=avi (ABSOLUTO)  $5=log
 grabar_clip() {
-	local j="$1" inicio="$2" dura="$3" avi="$4" log="$5" ga margen=2 tope
-	ga=$(mktemp)
+	local j="$1" inicio="$2" dura="$3" avi="$4" log="$5" margen=2 tope
 	# Red de seguridad; el Lua sale antes por su cuenta. Con awk porque 'inicio'
 	# puede llevar decimales (segundos=11.8), y se redondea hacia ARRIBA: un
 	# tope corto cortaria el clip por el final.
 	tope=$( awk -v i="$inicio" -v d="$dura" -v m="$margen" \
 		'BEGIN{ printf "%d", int(i + d + m + 4) + 1 }' )
-	( cd "$MAME_DIR" && env GA_ARCHIVO="$ga" ${GA_VERBOSO:+GA_VERBOSO=1} \
+	( cd "$MAME_DIR" && env "${GA_APAGADOS[@]}" ${GA_VERBOSO:+GA_VERBOSO=1} \
 		GA_GRABAR="$inicio" GA_GRABAR_DURA="$dura" GA_GRABAR_MARGEN="$margen" \
 		GA_GRABAR_ARCHIVO="$avi" \
 		xvfb-run -a "$MAME_BIN" "$j" -rompath "$ROMPATH" \
 		-video soft -sound none -noswitchres -window -resolution 640x480 \
 		-seconds_to_run "$tope" -nothrottle \
 		-autoboot_script "$CREDITOS_LUA" -autoboot_delay 0 > "$log" 2>&1 )
-	rm -f "$ga"
 	[ -s "$avi" ]
 }
 

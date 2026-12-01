@@ -9,20 +9,22 @@
 #                       que compila AM+ (attractplus/extlibs/squirrel).
 #   * prueba_tarifa.lua ejercita el analizador de DIP de tarifa con cadenas
 #                       reales sacadas de MAME.
-#   * prueba_monedero.lua ejercita la contabilidad del monedero compartido:
-#                       formatos del fichero, escritura atomica y el vigilante
-#                       del boton de moneda.
+#   * prueba_pulsador.lua ejercita el pulsador de entradas.lua: flancos y
+#                       antirrebote del boton de moneda.
 #   * prueba_aviso.lua  ejercita el cuadro de aviso: la estimacion de lo que hay
 #                       dentro y la maquina de estados del dialogo.
 #   * prueba_ajustes.lua ejercita los ajustes por juego de arranque.dat.
-#   * prueba_cerrojo.lua ejercita el cerrojo del boton de moneda: que el
-#     jugador no pueda meter mas monedas que creditos tiene.
+#   * prueba_cerrojo.lua ejercita el cerrojo del boton de moneda: cerrado
+#                       mientras la placa arranca y con la maquina llena.
 #   * prueba_memoria.lua ejercita la lectura de creditos de la RAM del juego:
-#                       la tabla creditos.dat y el reparto de subidas y bajadas.
+#                       la tabla creditos.dat, el reparto de subidas y bajadas
+#                       y la traduccion de bytes a creditos (BCD, dos digitos).
+#   * globales.sh       busca variables globales no previstas en los .lua (el
+#                       fallo mudo tipico de partir un fichero en modulos).
 #
 # Las dos partes que necesitan emulador o frontend estan aparte:
-#   ./integracion.sh   AM+ + GroovyMAME de punta a punta
-#   ./aviso_mame.sh    el cuadro de aviso dentro de MAME de verdad
+#   ./aviso_mame.sh    creditos.lua dentro de MAME de verdad (cuadro de aviso,
+#                      cerrojo, barrido, arranque tapado, reinicio de placa)
 #
 # Lo que NO cubren: el propio AM+ en marcha. Para eso hace falta compilarlo.
 set -eu
@@ -53,8 +55,8 @@ echo "### analizador de tarifas ###"
 $LUA prueba_tarifa.lua
 
 echo
-echo "### monedero compartido ###"
-$LUA prueba_monedero.lua
+echo "### pulsador del boton de moneda ###"
+$LUA prueba_pulsador.lua
 
 echo
 echo "### cuadro de aviso ###"
@@ -79,6 +81,10 @@ $LUA prueba_cerrojo.lua
 echo
 echo "### importador de la coleccion de cheats ###"
 ./prueba_importar.sh
+
+echo
+echo "### globales no previstas en los .lua ###"
+bash globales.sh
 
 # --- compatibilidad con Lua 5.5 --------------------------------------------
 #

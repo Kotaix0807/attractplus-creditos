@@ -30,11 +30,9 @@ hoy.
 13. [`creditos/pruebas/correr.sh`](#creditospruebascorrersh) — batería principal de pruebas
 14. [`creditos/pruebas/aviso_mame.sh`](#creditospruebasaviso_mamesh) — pruebas del
     cuadro de aviso dentro de MAME real
-15. [`creditos/pruebas/integracion.sh`](#creditospruebasintegracionsh) — prueba
-    de integración AM+ + GroovyMAME de punta a punta
-16. [`creditos/pruebas/prueba_importar.sh`](#creditospruebasprueba_importarsh) —
+15. [`creditos/pruebas/prueba_importar.sh`](#creditospruebasprueba_importarsh) —
     prueba del importador de cheats
-17. [`creditos/pruebas/rescate.sh`](#creditospruebasrescatesh) — prueba del
+16. [`creditos/pruebas/rescate.sh`](#creditospruebasrescatesh) — prueba del
     rescate de puntuaciones vía `hiscore`
 
 ---
@@ -975,7 +973,7 @@ está fijada, tiene prioridad sobre lo que declare MAME (ver `rompath_de`).
 ### Quién lo usa
 
 Se hace `source` de `comun.sh` desde: `poner_1c1c.sh`, `buscar_creditos.sh`,
-`creditos/pruebas/aviso_mame.sh`, `creditos/pruebas/integracion.sh`, y
+`creditos/pruebas/aviso_mame.sh`, y
 también desde `video_comun.sh` (que a su vez lo usan `videos.sh` y
 `grabar.sh`). Es, en la práctica, la base de rutas de casi todo `creditos/`.
 
@@ -1212,9 +1210,10 @@ lee, con `clave_de_arranque()`.
   la hoja sale sin números (el orden ya se conoce por `instantes_tira()`).
 - **`grabar_avi(juego, segundos, avi, log)`** — el método de grabación
   "completo" (usado por `--tira` y `--hojas`): lanza MAME bajo `xvfb-run` con
-  `creditos.lua` de autoboot a `-autoboot_delay 0`, `-nothrottle`, y un
-  monedero **aislado** en un fichero temporal (`GA_ARCHIVO=$(mktemp)`) para no
-  tocar el monedero real de la cabina mientras se graba. Usa `-aviwrite` para
+  `creditos.lua` de autoboot a `-autoboot_delay 0`, `-nothrottle`, y con los
+  ficheros de `~/.attract` apagados (`GA_APAGADOS`: `GA_MONEDERO_SWITCH=off`,
+  `GA_MONEDAS_LOG=off`…) para no mover el relé del monedero ni apuntar
+  monedas falsas en la cabina mientras se graba. `grabar_clip` usa lo mismo. Usa `-aviwrite` para
   volcar todo lo emulado durante `$segundos` segundos a un AVI crudo.
 - **`grabar_clip(juego, inicio, dura, avi, log)`** — el método **rápido**
   usado por el flujo normal (sin `--tira`/`--hojas`/`--desde`): en vez de
@@ -1736,9 +1735,10 @@ sistema de créditos — ejecuta, en orden, todas las pruebas que **no necesitan
 tener Attract-Mode Plus compilado ni un emulador de verdad**, más una
 comprobación final de compatibilidad con Lua 5.5.
 
-Las dos pruebas que sí necesitan MAME/AM+ de verdad están **aparte**, y no las
-lanza `correr.sh`: `integracion.sh` y `aviso_mame.sh` (documentadas más
-abajo).
+La que sí necesita MAME de verdad está **aparte**, y no la lanza
+`correr.sh`: `aviso_mame.sh` (documentada más abajo). La vieja
+`integracion.sh` (AM+ + monedero compartido de punta a punta) se borró con el
+monedero el 2026-11-30.
 
 ### Uso
 
@@ -1783,22 +1783,27 @@ mando que falle (`-e`) y trata cualquier variable sin definir como error
    ninguno, sale con error.
 6. Ejecuta, en este orden, con el intérprete de Lua elegido:
    `prueba_tarifa.lua` (el analizador de textos de DIP de tarifa),
-   `prueba_monedero.lua` (la contabilidad del monedero compartido: formatos
-   de fichero, escritura atómica, el vigilante del botón de moneda),
+   `prueba_pulsador.lua` (el pulsador de `entradas.lua`: flancos y
+   antirrebote del botón de moneda),
    `prueba_aviso.lua` (el cuadro de aviso al salir: estimación de lo que
    queda dentro y máquina de estados del diálogo), `prueba_memoria.lua` (la
-   lectura de créditos desde la tabla `creditos.dat` y el reparto de subidas
-   y bajadas).
+   lectura de créditos desde la tabla `creditos.dat`, el reparto de subidas
+   y bajadas y `M.acceso`: BCD, dos dígitos).
 7. **`./sqhost prueba_arranque.nut`** — el editor de ajustes del plugin
    "Arranque" (el menú en pantalla para tocar `arranque.dat` desde dentro de
    Attract-Mode Plus).
 8. Con Lua otra vez: `prueba_ajustes.lua` (los ajustes por juego de
-   `arranque.dat`), `prueba_cerrojo.lua` (el cerrojo del botón de moneda: que
-   el jugador no pueda meter más monedas que créditos tenía).
+   `arranque.dat`), `prueba_cerrojo.lua` (el cerrojo del botón de moneda: cerrado
+   mientras la placa arranca y con la máquina llena).
 9. **`./prueba_importar.sh`** — invoca el script hermano de pruebas del
    importador de la colección de cheats (documentado más abajo) como un
    subproceso más de la batería.
-10. **Comprobación de compatibilidad con Lua 5.5**: busca un `luac` que
+10. **`bash globales.sh`** — `luac -l` sobre cada `.lua` de `creditos/` y
+    compara los accesos a globales con una lista de permitidas. Caza el fallo
+    mudo de partir un fichero en módulos (una local que pasó a otro fichero
+    se lee como global `nil`), y que ningún módulo cargado con `dofile` use
+    `GA_*`: esos no ven las globales del script de autoboot.
+11. **Comprobación de compatibilidad con Lua 5.5**: busca un `luac` que
     informe de ser la versión 5.5 (`luac5.5` o `luac`, comprobando con
     `$c -v 2>&1 | grep -q "Lua 5\.5"`). El motivo, explicado en un comentario
     extenso: **la cabina tiene dos binarios de MAME con Lua distinta** — el
@@ -1819,11 +1824,11 @@ mando que falle (`-e`) y trata cualquier variable sin definir como error
 ### Ficheros que lee / invoca
 
 - **Lee**: `pruebas.nut`, `maqueta.nut`, `prueba_tarifa.lua`,
-  `prueba_monedero.lua`, `prueba_aviso.lua`, `prueba_memoria.lua`,
+  `prueba_pulsador.lua`, `prueba_aviso.lua`, `prueba_memoria.lua`,
   `prueba_arranque.nut`, `prueba_ajustes.lua`, `prueba_cerrojo.lua`, y todos
-  los `.lua` de `creditos/` (para la comprobación de Lua 5.5).
+  los `.lua` de `creditos/` (para `globales.sh` y la comprobación de Lua 5.5).
 - **Compila**: `sqhost` desde `sqhost.cpp` y las fuentes de Squirrel.
-- **Invoca**: `./prueba_importar.sh` como subproceso.
+- **Invoca**: `./prueba_importar.sh` y `globales.sh` como subprocesos.
 - **No necesita**: ni Attract-Mode Plus compilado, ni GroovyMAME, ni ninguna
   rom. Es la batería "rápida y sin dependencias externas".
 
@@ -1831,10 +1836,9 @@ mando que falle (`-e`) y trata cualquier variable sin definir como error
 
 ## `creditos/pruebas/aviso_mame.sh`
 
-**Propósito en una frase:** prueba el cuadro de aviso al salir con créditos
-dentro (`aviso.lua`) y buena parte de la lógica de arranque tapado / cerrojo /
-NVRAM, **dentro de GroovyMAME real** (no de una maqueta), en una veintena de
-escenarios encadenados.
+**Propósito en una frase:** prueba `creditos.lua` **dentro de GroovyMAME
+real**, con monedas de verdad (sin monedero): el cuadro de aviso, el cerrojo,
+el barrido, el arranque tapado, el reinicio de placa y `nvram=0`.
 
 ### Uso
 
@@ -1842,262 +1846,69 @@ escenarios encadenados.
 ./aviso_mame.sh
 ```
 
-Sin argumentos. Usa un juego fijo por defecto (`pacman`), configurable por
-entorno.
+Sin argumentos. `JUEGO` (por defecto `pacman`) elige el juego; `MAME_DIR` y
+el rompath salen de `comun.sh` (`preparar_mame`, `rompath_de`).
 
-### Variables de entorno
+### Aislado de la cabina
 
-| Variable | Por defecto | Efecto |
-|---|---|---|
-| `MAME_DIR` | `vecino()` en `../../../groovymame_src`, `../../groovymame_src` o `~/groovymame_src` (un nivel más profundo que otros scripts, porque este vive en `pruebas/`) | Directorio con el ejecutable `mame` |
-| `ROMPATH` | Lo que declare MAME | Dónde están las roms |
-| `JUEGO` | `pacman` | Sobre qué juego se ejecutan todos los escenarios |
+- **Los ficheros de `~/.attract` van apagados** en todos los escenarios
+  (`GA_MONEDERO_SWITCH=off GA_CREDITOS_JUEGO=off GA_AVISO_LED=off
+  GA_PANEL_CMD=off GA_MONEDAS_LOG=off GA_JUEGO_ACTUAL=off
+  GA_BOTONES_JUEGO=off GA_TARIFA_GLOBAL=off`). Si no, una prueba lanzada en
+  la cabina movería el relé del monedero de verdad, apuntaría monedas falsas
+  en `monedas.log` (los ingresos del panel) y, con el free play puesto en el
+  panel, los escenarios no medirían lo que dicen.
+- `.cfg` y NVRAM en un temporal (`-cfg_directory`, `-nvram_directory`), con
+  copia de los `.cfg` reales de `pacman`, `elevator` y `tapper`: partir de
+  vacío son los DIP de fábrica, que es otro entorno.
+- `-keyboardprovider none -joystickprovider none`: alguien puede estar
+  jugando en la cabina a la vez.
+- `GA_AVISO_COMBO=0`: aquí se confirma con salir dos veces; la combinación de
+  flechas se prueba sin MAME en `prueba_aviso.lua`.
 
-Además, cada escenario pasa sus propias variables `GA_*` a `creditos.lua`
-(`GA_PRUEBA_MONEDA`, `GA_PRUEBA_SALIR`, `GA_PRUEBA_START`, `GA_ARCHIVO`,
-`GA_AVISO`, `GA_AVISO_ESPERA`, `GA_ARRANQUE`, `GA_ASENTAR`, `GA_AJUSTES`,
-etc.) — son variables propias de `creditos.lua`/`monedero.lua`/`aviso.lua`
-(fuera de alcance de este documento como scripts de shell), pero es este
-script quien las inyecta escenario a escenario.
+### La limitación de la simulación
 
-### La limitación de la simulación (documentada en la cabecera)
+La moneda, la tecla de salir y START **se fingen** con
+`integracion/mame_con_captura.lua`, sustituyendo las funciones que
+`creditos.lua` usa para leerlos (la moneda, además, pulsa la entrada real con
+`set_value` para que el juego conceda el crédito). No son pulsaciones
+físicas: en «no avisar» sólo se comprueba que no frenamos la salida. Y como
+`set_value` se salta el cerrojo, en los escenarios del cerrojo lo que se mide
+es nuestra cuenta, no lo que recibe el juego.
 
-La tecla de salir y el botón START **se fingen** sustituyendo las funciones
-que `creditos.lua` usa para leerlos (en un script auxiliar,
-`integracion/mame_con_captura.lua`), no son pulsaciones físicas reales. Eso
-alimenta fielmente la máquina de estados de `aviso.lua`, pero tiene un límite
-explícito: en el escenario "no avisar" solo se puede comprobar que **no
-frenamos la salida**, no que MAME realmente saldría, porque salir es
-comportamiento nativo de MAME que aquí no se toca ni se simula.
-
-Cómo se sabe si la partida "siguió" o no: el envoltorio Lua saca una captura
-en el frame `GA_SNAP_FRAMES`, y escribe una línea `[prueba] captura` en el
-log. Si MAME salió antes de llegar a ese frame, esa línea sencillamente no
-aparece.
-
-### Preparación común
-
-- Crea un directorio temporal `$T` con una subcarpeta `mamecfg`, en la que
-  copia el `.cfg` **real** del juego desde `~/.mame/cfg/$JUEGO.cfg` si existe
-  — así cualquier mapeo de entrada propio de la cabina para ese juego se
-  respeta durante la prueba (relevante por el problema documentado en
-  CLAUDE.md de los juegos con mapeo propio de la moneda, que rompía el
-  cerrojo).
-- `FRAME_CORTE=760`: con `-autoboot_delay 0` (el arranque instantáneo, sin
-  esperar segundos de reloj) todo ocurre 360 frames antes que con el viejo
-  esquema de `-autoboot_delay 6`, así que el frame de captura se adelanta en
-  la misma medida para seguir representando "el mismo punto" de la partida.
-- Prepara dos ficheros de monedero de partida (`monedero.txt` con saldo 10,
-  `corto.txt` con saldo 2) que algunos escenarios concretos reutilizan.
-
-### `correr()`, el lanzador común de cada escenario
-
-`correr(nombre, variables...)`: escribe un monedero fresco de saldo 5 en
-`$T/<nombre>.txt` (salvo que el escenario pase su propio `GA_ARCHIVO` para
-sobrescribirlo), y lanza:
-
-```bash
-env GA_MONEDERO=1 GA_ARCHIVO=... "$@" GA_VERBOSO=1 GA_SNAP=... GA_SNAP_FRAMES=$FRAME_CORTE \
-  xvfb-run -a ./mame "$JUEGO" -rompath ... -cfg_directory ... \
-  -snapshot_directory ... -video soft -sound none -nothrottle -noswitchres \
-  -window -resolution 640x480 -seconds_to_run 16 \
-  -autoboot_script integracion/mame_con_captura.lua -autoboot_delay 0 \
-  > "$T/<nombre>.log" 2>&1
-```
-
-`GA_MONEDERO=1` está fijado en casi todos los escenarios porque prueban el
-**monedero compartido** (el diseño con contador físico Arduino), que desde el
-2026-08-29 **no** es el modo por defecto de la cabina real (el modo por
-defecto son monedas de verdad, sin monedero) — el escenario 9 en adelante
-prueba explícitamente ese modo por defecto, sin `GA_MONEDERO`.
-
-Tres funciones de aserción minúsculas: **`comprobar(nombre, condición,
-detalle)`** imprime `ok`/`FALLO` y cuenta los fallos; **`tiene(nombre,
-patrón)`** hace `grep -q` sobre el log de ese escenario; **`sigue(nombre)`**
-comprueba si apareció la línea `[prueba] captura` (la partida no se cortó).
+Si la partida siguió se sabe por la línea `[prueba] captura`, que el
+envoltorio escribe en el frame `GA_SNAP_FRAMES` (760). Si MAME salió antes,
+no aparece.
 
 ### Los escenarios
 
-Cada uno lanza uno o varios `mame` bajo Xvfb y comprueba varias líneas del
-log. En resumen (los nombres entre paréntesis son el nombre interno que usa
-`correr()`, es decir, el prefijo de sus ficheros en `$T`):
+1. **`frena`** — dos monedas y salir: se frena, dice «quedan 2» (leído de la
+   RAM) y la partida sigue.
+2. **`confirma`** — segunda pulsación de salir: MAME se cierra.
+3. **`cancela`** — START tras el aviso: sigue jugando.
+4. **`espera`** — nadie contesta: el cuadro se rinde y **no** sale.
+5. **`mirar`** — entrar a mirar y salir sin monedas: no avisa.
+6. **`lleno`** — `GA_LIMITE=2` y cuatro monedas: entran dos, se cierra el
+   botón por máquina llena y las otras dos se rechazan.
+7. **6c `pillo`** — monedas en los frames 5-65: el cerrojo ya está puesto en
+   el frame 0, las cuatro se rechazan y no entra ninguna.
+8. **6e `arranque`** — pulsar durante el arranque tapado: se rechaza y luego
+   el botón se abre solo.
+9. **6d `pronto`** — moneda mientras la RAM se asienta (sin arranque
+   tapado): el barrido respeta lo pagado.
+10. **6f `barrido`** — el barrido quita lo que la máquina trae sin pagar.
+11. **6g `devuelve`** — la placa no recoge la moneda: se descuenta («no
+    recogio»).
+12. **7 `apagado`** — `GA_AVISO=0`: ni se monta ni frena.
+13. **8 `memoria`** — Pac-Man está en `creditos.dat`: los créditos y el
+    consumo salen de la RAM.
+14. **10 `reinicio`** — `elevator` reinicia la placa y el autoboot corre dos
+    veces: al final, freno normal, sin silencio y el botón de moneda vivo
+    (con `integracion/estado_final.lua`).
+15. **11 `nvram`** — con `nvram=0` Tapper no escribe su NVRAM; sin él, sí.
 
-1. **(`frena`)** el jugador mete monedas y luego intenta salir → se le
-   avisa, se le cuenta lo que hay dentro (leído de la RAM real, porque
-   `pacman` está en `creditos.dat`), y la partida **no** se corta.
-2. **(`confirma`)** segunda pulsación de salir → confirma, y MAME **se
-   cierra** de verdad.
-3. **(`cancela`)** tras el aviso, pulsar START → cancela la salida y sigue
-   jugando.
-4. **(`espera`)** si nadie contesta en `GA_AVISO_ESPERA` frames, el cuadro se
-   retira solo y **no** sale (ante la duda, la partida sigue).
-5. **(`mirar`)** entrar a mirar un juego y salir sin meter monedas → no
-   aparece ningún aviso.
-6. **(`loco`)** el jugador mete 4 monedas de un monedero de 10 → las 4 se
-   cobran (contador físico visible), jugar **no** vuelve a cobrar, y el
-   monedero queda en 6.
-7. **6b (`cerrojo`)** con solo 2 créditos disponibles, se intentan meter 4
-   monedas → el cerrojo se monta con el número justo, entran 2, se bloquea el
-   botón, las otras 2 se rechazan, y el monedero queda en 0 (nunca negativo).
-8. **6c (`pillo`)** el "jugador pillo": pulsar la moneda nada más arrancar
-   (frames 5, 25, 45, 65), reproduciendo el agujero real que encontró Eloy →
-   con `-autoboot_delay 0` el cerrojo ya está puesto desde el frame 0, así que
-   las 4 pulsaciones se rechazan, no entra ningún crédito, y el barrido de
-   limpieza cubre el arranque entero.
-9. **6e (`arranque`)** con el monedero **lleno**, pulsar la moneda durante el
-   arranque tapado tampoco cuesta nada (la placa ignora físicamente las
-   monedas mientras hace su autotest, así que cobrarlas sería cobrar por
-   nada) — el monedero sale intacto.
-10. **6d (`pronto`)** una moneda metida **mientras la RAM aún se asienta**
-    (sin arranque tapado, con asentamiento largo a propósito) no se le quita
-    al jugador al barrer: el barrido respeta lo que ya está pagado.
-11. **6f (`barrido`)** sin arranque tapado, el barrido debe quitar los
-    créditos que la máquina traiga puestos y no estén pagados (el patrón del
-    test de RAM de Pac-Man, o restos de NVRAM), sin cobrarle nada al jugador.
-12. **6g (`devuelve`)** si la placa no recoge la moneda a tiempo (dentro de
-    `GA_COMPROBAR` frames), el crédito cobrado se **devuelve**, y el monedero
-    acaba como empezó.
-13. **7 (`apagado`)** `GA_AVISO=0` desactiva el aviso del todo: no se monta y
-    no frena nada.
-14. **8 (`memoria`)** confirma que, al estar en `creditos.dat`, los créditos
-    del cuadro de aviso se leen de la RAM real y el consumo también sale de
-    ahí (no de una estimación por pulsaciones de START).
-15. **9 (`reales`)** el modo **por defecto** de monedas de verdad (sin
-    `GA_MONEDERO`): no busca ningún fichero de monedero, monta el cerrojo sin
-    límite ("puede meter las que quiera"), sigue tapando el arranque igual, y
-    sigue avisando al salir con créditos dentro; la partida no se corta.
-16. **9b (`carga`)** sin monedero, la moneda durante la carga tampoco cuenta
-    (reproduce el caso de Q*bert con 52 créditos regalados): el botón está
-    cerrado mientras carga, las 4 pulsaciones se rechazan, y ninguna entra.
-17. **10 (`reinicio`)** un juego que **reinicia la placa a media carga**
-    (`elevator`) hace que MAME ejecute el script de autoboot **dos veces**; se
-    comprueba que el script lo detecta ("la placa se reinició") y que el
-    estado final del emulador es el correcto — velocidad normal
-    (`throttled=true`), sonido no silenciado (`mute=false`), y el botón de
-    moneda sigue vivo (no "0 códigos", que sería un botón muerto para
-    siempre).
-18. **11 (`nvram`)** confirma que `nvram=0` en un `arranque.dat` a medida
-    evita que Tapper escriba su fichero de NVRAM (comprobando que el fichero
-    físico no aparece), y que sin ese ajuste sí se escribe.
-
-Al final, imprime `# fallos=$fallos` y sale con código de error si hubo
-alguno (`exit $(( fallos > 0 ))`).
-
-### Ficheros que lee / escribe, y scripts que invoca
-
-- **Lee**: `comun.sh` (vía `source`), el `.cfg` real del juego en
-  `~/.mame/cfg/`, y varios `.lua` auxiliares en `integracion/` (fuera de
-  alcance como scripts de shell).
-- **Escribe**: todo dentro de un directorio temporal que se borra al salir
-  (`trap ... EXIT`) — ficheros de monedero, `.cfg` aislados, logs, capturas,
-  y en el escenario 11, ficheros de NVRAM y un `arranque.dat` de prueba.
-- **Invoca**: `mame` bajo `xvfb-run`, con `-autoboot_script
-  integracion/mame_con_captura.lua` en casi todos los escenarios, y con
-  `-autoboot_script ../creditos.lua` directamente en el escenario 11 (NVRAM).
-
----
-
-## `creditos/pruebas/integracion.sh`
-
-**Propósito en una frase:** la prueba de integración de verdad, de extremo a
-extremo — Attract-Mode Plus **compilado**, con el plugin de créditos activado
-de verdad, lanzando GroovyMAME real y volviendo, todo bajo Xvfb en un
-directorio de configuración desechable que no toca `~/.attract` ni `~/.mame`.
-
-### Uso
-
-```bash
-./integracion.sh
-```
-
-Sin argumentos.
-
-### Variables de entorno
-
-| Variable | Por defecto | Efecto |
-|---|---|---|
-| `REPO` | `vecino()` busca `extlibs/squirrel` en `../..`, `../../attractplus` o `~/attractplus` | Raíz del repo de Attract-Mode Plus, para copiar su `config/` de plantilla |
-| `AM` | `$REPO/attractplus` | El binario compilado de Attract-Mode Plus |
-| `MAME_DIR` | `vecino()` en `../../../groovymame_src`, `../../groovymame_src` o `~/groovymame_src` | Directorio con el ejecutable `mame` |
-| `ROMPATH` | Lo que declare MAME | Dónde están las roms |
-| `JUEGO` | `pacman` | Juego usado para la prueba |
-| `GUARDAR` | (vacío) | Si se fija a una ruta, copia ahí las capturas y el log tras terminar (el directorio temporal se borra siempre al salir) |
-
-### Recorrido paso a paso
-
-1. Comprueba que tanto `$AM` como `$MAME_DIR/mame` sean ejecutables; si no,
-   sale.
-2. Crea un directorio de configuración **completo y desechable**
-   (`$T/config`), copiando dentro **todo** el `config/` real del repo
-   (`cp -r "$REPO"/config/* "$D"/`) y luego:
-   - **Borra `intro/`** — el intro de Attract-Mode se "comería" las primeras
-     señales que dispara el layout de prueba antes de que este tenga el
-     control, así que se quita de en medio para la prueba.
-   - Copia el plugin `Creditos.nut` (por si la copia de `config/` no lo
-     trajera ya, o para asegurarse de que es el actual).
-   - Instala un layout de prueba propio (`integracion/layout.nut`) en
-     `layouts/PruebaCreditos/`, que es el que **dispara las señales** que en
-     una cabina real dispararía el mando: bajo Xvfb no hay nadie que pulse
-     botones.
-3. Escribe un `emulators/groovymame.cfg` de prueba que apunta al
-   `MAME_DIR/mame` real, con argumentos fijos que incluyen
-   `-autoboot_script integracion/mame_con_captura.lua -autoboot_delay 0` y
-   `-seconds_to_run 16` — MAME se cierra solo tras ese tiempo y saca su propia
-   captura.
-4. Escribe un `plugins.cfg` minimalista que activa el plugin `Creditos` con
-   la señal `custom1` y un `buzon` (el fichero de intercambio del monedero)
-   apuntando a un temporal, y un `attract.cfg` con un único display `Arcade`
-   que usa el layout `PruebaCreditos` y la romlist `groovymame`.
-5. Construye la romlist con `"$AM" --config "$D" --build-romlist groovymame`;
-   si falla, muestra las últimas 5 líneas del log y sale.
-6. Lanza el frontend bajo `xvfb-run`, con un `timeout 300` de seguridad:
-   `env GA_MONEDERO=1 GA_VERBOSO=1 GA_ARCHIVO=... GA_SNAP=...
-   GA_SNAP_FRAMES=650 GA_PRUEBA_MONEDA=480 GA_PRUEBA_START=560
-   timeout 300 xvfb-run -a "$AM" --config "$D"` — `GA_PRUEBA_MONEDA` y
-   `GA_PRUEBA_START` son los frames en los que el layout de prueba dispara,
-   respectivamente, la señal de meter moneda y la de pulsar START dentro de
-   MAME.
-
-### Las cuatro comprobaciones
-
-1. **El marcador se dibuja encima del layout**: usando ImageMagick (`magick`
-   o `convert`, el que exista), mide el brillo medio de una región de la
-   captura final donde debería estar el marcador y de otra región donde solo
-   está el fondo del layout (un rectángulo opaco a pantalla completa, puesto
-   ahí a propósito para esta prueba), y comprueba que la primera sea
-   sensiblemente más brillante — si no, el marcador estaría tapado por el
-   fondo (lo que pasaría sin el `zorder` máximo y sin crearlo en
-   `Transition.StartLayout`).
-2. **Solo un crédito va al juego, no el monedero entero**: comprueba en el
-   log de AM+ la línea `saldo 3, a insertar 0` — el diseño de "hucha" no
-   inserta nada al lanzar, a diferencia de un sistema que insertara el
-   monedero completo. También comprueba que **no** aparezca "creditos
-   sincronizados" (el monedero no se vuelca en la RAM del juego, lo que
-   metería los 3 créditos de golpe y dejaría el botón de moneda sin efecto
-   visible), y que el cerrojo se monte con el número correcto ("cerrojo
-   puesto: el jugador puede meter 3").
-3. **Meter una moneda dentro de la partida no cuesta nada por sí sola**:
-   comprueba "quedan 2 en el monedero" (se descuenta al **meter**, visible en
-   el contador físico) y que jugarla (pulsar START) **no** la cobre otra vez
-   ("el juego se lleva 1 credito, quedan 2"). Y que el frontend, al volver,
-   adopte ese saldo correcto (busca una línea `ESTADO` propia del layout de
-   prueba con `partidas=1 creditos=2`).
-4. **Con lo que queda se juega otra partida**: cuenta cuántas veces aparece
-   "a insertar" en el log (debe ser 2, una por cada lanzamiento de MAME), y
-   comprueba que tras la segunda partida la línea `ESTADO` diga
-   `partidas=2 creditos=1`.
-
-Al final imprime `# fallos=$fallos` y sale con el código correspondiente.
-
-### Ficheros que lee / escribe, y scripts que invoca
-
-- **Lee**: todo el `config/` del repo principal (como plantilla), y
-  `integracion/layout.nut` / `integracion/mame_con_captura.lua` (auxiliares,
-  fuera de alcance como scripts de shell).
-- **Escribe**: un `$D` (config de AM+) y un `$T` (temporal general)
-  completos, que se borran al salir salvo que `GUARDAR` diga lo contrario.
-- **Invoca**: `"$AM" --build-romlist` y `"$AM" --config "$D"` bajo
-  `xvfb-run`, que a su vez lanza `mame` según el `groovymame.cfg` de prueba.
+Al final, `# fallos=N` y código de error si hubo alguno. Todo se escribe en
+un temporal que se borra al salir.
 
 ---
 

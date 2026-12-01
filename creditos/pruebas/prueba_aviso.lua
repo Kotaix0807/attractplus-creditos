@@ -146,7 +146,7 @@ do
 	igual('la estimacion dice cero', a.dentro(), 0)
 	igual('pero no es segura', a.seguro(), false)
 	igual('y aun asi avisa', pulsar(a, 'salir'), 'bloquear')
-	igual('sin afirmar un numero', a.lineas(nil)[2],
+	igual('sin afirmar un numero', a.lineas()[2],
 		'PUEDEN QUEDAR CREDITOS DENTRO DE ESTA MAQUINA')
 
 	-- El que solo entro a mirar sigue sin ser molestado
@@ -179,25 +179,24 @@ end
 
 print('\n8. el texto dice la verdad')
 do
+	-- Con monedas de verdad lo que queda dentro se pierde, y el cuadro lo dice.
 	local a = A.nuevo{ entrado = 0 }
 	a.entra(1)
 	a.frame(true, false)
-	local l = a.lineas(7)
+	local l = a.lineas()
 	igual('singular bien escrito', l[2], 'PUEDE QUEDAR 1 CREDITO DENTRO DE ESTA MAQUINA')
-	ok('tranquiliza sobre el monedero', l[3]:find('NO SE TOCA: 7') ~= nil, l[3])
+	igual('avisa de la perdida', l[3], 'SI SALES AHORA LOS PIERDES')
 
 	local b = A.nuevo{ entrado = 0 }
 	b.entra(4)
 	b.frame(true, false)
-	igual('plural bien escrito', b.lineas(2)[2], 'PUEDEN QUEDAR 4 CREDITOS DENTRO DE ESTA MAQUINA')
-	ok('no dice que se pierdan', b.lineas(2)[3]:find('PIERDES') == nil, b.lineas(2)[3])
+	igual('plural bien escrito', b.lineas()[2], 'PUEDEN QUEDAR 4 CREDITOS DENTRO DE ESTA MAQUINA')
 
-	-- En modo manual no hay monedero: ahi los creditos SI se pierden y el
-	-- cuadro no puede prometer lo contrario.
-	local c = A.nuevo{ entrado = 0 }
-	c.entra(2)
-	c.frame(true, false)
-	igual('sin monedero avisa de la perdida', c.lineas(nil)[3], 'SI SALES AHORA LOS PIERDES')
+	-- Con el contador leido de la RAM el cuadro SI afirma: el numero es el del juego.
+	local d = A.nuevo{ dentro = function() return 2 end }
+	d.entra(2)
+	igual('con la RAM se afirma', d.lineas()[2], 'DEJAS 2 CREDITOS DENTRO DE ESTA MAQUINA')
+	ok('seis lineas', #l == 6)
 end
 
 print('\n9. con la direccion de memoria, el numero es exacto')
@@ -219,40 +218,6 @@ do
 
 	local b = A.nuevo{ entrado = 2, dentro = function() error('sin memoria') end }
 	igual('si la lectura falla, vuelve a estimar', b.dentro(), 2)
-end
-
-print('\n10. el texto depende de cuando se cobro el credito')
-do
-	-- cobro al jugar: el monedero esta intacto, se le puede prometer
-	local a = A.nuevo{}
-	a.entra(2)
-	local l = a.lineas(7)
-	ok('sin se_pierden, promete el monedero',
-		l[3] == 'SOLO VALEN AQUI. TU MONEDERO NO SE TOCA: 7')
-
-	-- cobro al meter: el credito ya salio del monedero, se pierde de verdad
-	local b = A.nuevo{ se_pierden = true }
-	b.entra(2)
-	local m = b.lineas(7)
-	ok('con se_pierden, avisa de la perdida',
-		m[3] == 'SI SALES AHORA LOS PIERDES. MONEDERO: 7')
-	ok('y dice cuantos pueden quedar dentro',
-		m[2] == 'PUEDEN QUEDAR 2 CREDITOS DENTRO DE ESTA MAQUINA')
-
-	-- Con el contador leido de la RAM el cuadro SI afirma, que es la ventaja
-	-- de tener la direccion: el numero es el del juego.
-	local d = A.nuevo{ se_pierden = true, dentro = function() return 2 end }
-	d.entra(2)
-	ok('con la RAM se afirma', d.lineas(7)[2] == 'DEJAS 2 CREDITOS DENTRO DE ESTA MAQUINA')
-
-	-- modo manual: no hay monedero que ensenar
-	local c = A.nuevo{ se_pierden = true }
-	c.entra(1)
-	ok('sin monedero, el aviso pelado',
-		c.lineas(nil)[3] == 'SI SALES AHORA LOS PIERDES')
-	ok('y en singular', c.lineas(nil)[2] == 'PUEDE QUEDAR 1 CREDITO DENTRO DE ESTA MAQUINA')
-
-	ok('el mismo numero de lineas en los dos casos', #l == #m)
 end
 
 -- Combinacion de confirmacion: ARRIBA ABAJO IZQUIERDA DERECHA + salir.

@@ -9,155 +9,91 @@ local function comprueba(que, cond)
 	else fallos = fallos + 1; print('  FALLO ' .. que) end
 end
 
--- un cerrojo de mentira que apunta lo que le piden
-local function nuevo(limite)
-	local hechos = { bloqueos = 0, sueltas = 0 }
+-- un cerrojo de mentira que apunta lo que le piden; 'lleno' se cambia desde fuera
+local function nuevo(op)
+	op = op or {}
+	local h = { bloqueos = 0, sueltas = 0, lleno = false, log = {} }
 	local c = CER.nuevo{
-		limite = limite,
-		bloquear = function() hechos.bloqueos = hechos.bloqueos + 1 end,
-		soltar   = function() hechos.sueltas = hechos.sueltas + 1 end,
+		listo = op.listo,
+		lleno = function() return h.lleno end,
+		bloquear = function() h.bloqueos = h.bloqueos + 1 end,
+		soltar   = function() h.sueltas = h.sueltas + 1 end,
+		log = function(fmt, ...) h.log[#h.log + 1] = string.format(fmt, ...) end,
 	}
-	return c, hechos
+	return c, h
 end
 
-print('\n1. con monedero, la moneda pasa')
+print('\n1. con la placa lista y sitio, la moneda pasa')
 do
-	local c, h = nuevo(3)
+	local c, h = nuevo()
 	c.frame()
-	comprueba('no bloquea de entrada', h.bloqueos == 0)
-	comprueba('quedan 3', c.disponible() == 3)
-	comprueba('la moneda vale', c.moneda() == true)
+	comprueba('el boton queda abierto', c.echado == false and h.bloqueos == 0)
+	comprueba('la moneda entra', c.moneda())
+	comprueba('y otra', c.moneda())
+	comprueba('sin motivo para cerrar', c.motivo() == nil)
+end
+
+print('\n2. mientras la placa arranca, el boton esta cerrado')
+do
+	local c, h = nuevo{ listo = false }
 	c.frame()
-	comprueba('quedan 2', c.disponible() == 2)
-	comprueba('sigue sin bloquear', h.bloqueos == 0)
-end
-
-print('\n2. al gastar el monedero se echa el cerrojo')
-do
-	local c, h = nuevo(2)
-	c.frame()
-	c.moneda(); c.frame()
-	comprueba('con una todavia no', h.bloqueos == 0)
-	c.moneda(); c.frame()
-	comprueba('con la segunda si', h.bloqueos == 1)
-	comprueba('y no quedan', c.disponible() == 0)
-end
-
-print('\n3. bloqueado, la moneda se rechaza')
-do
-	local c, h = nuevo(1)
-	c.frame(); c.moneda(); c.frame()
-	comprueba('bloqueado', h.bloqueos == 1)
-	comprueba('la siguiente se rechaza', c.moneda() == false)
-	comprueba('no cuenta como metida', c.metidas == 1)
-	comprueba('se apunta el rechazo', c.rechazadas == 1)
-	c.moneda(); c.moneda()
-	comprueba('por muchas que pulse', c.metidas == 1)
-	comprueba('tres rechazos', c.rechazadas == 3)
-end
-
-print('\n4. sin monedero se bloquea desde el primer frame')
-do
-	local c, h = nuevo(0)
-	comprueba('todavia no se ha decidido', c.echado == nil)
-	c.frame()
-	comprueba('bloquea ya', h.bloqueos == 1)
-	comprueba('la primera moneda ya se rechaza', c.moneda() == false)
-end
-
-print('\n5. solo se llama a bloquear cuando cambia la situacion')
-do
-	local c, h = nuevo(0)
-	for i = 1, 100 do c.frame() end
-	comprueba('un solo bloqueo en 100 frames', h.bloqueos == 1)
-	comprueba('y ninguna suelta', h.sueltas == 0)
-end
-
-print('\n6. al salir se suelta el boton pase lo que pase')
-do
-	local c, h = nuevo(0)
-	c.frame()
-	c.soltar_todo()
-	comprueba('soltado', h.sueltas == 1)
-	c.soltar_todo()
-	comprueba('y no se suelta dos veces', h.sueltas == 1)
-end
-
-print('\n7. limites raros no lo tumban')
-do
-	local c = CER.nuevo{ limite = -5 }
-	c.frame()
-	comprueba('un limite negativo es cero', c.disponible() == 0)
-	comprueba('y rechaza', c.moneda() == false)
-
-	local d = CER.nuevo{}
-	d.frame()
-	comprueba('sin opciones tampoco revienta', d.disponible() == 0)
-
-	local e = CER.nuevo{ limite = 2.7 }
-	comprueba('el limite se trunca a entero', e.limite == 2)
-end
-
-print('\n8. mientras la maquina arranca, el boton esta cerrado')
-do
-	local c, h = nuevo(5)
-	c.listo = false
-
-	c.frame()
-	comprueba('bloquea aunque haya monedero', h.bloqueos == 1)
-	comprueba('y dice por que', c.motivo() == 'arrancando')
-	comprueba('la moneda se rechaza', c.moneda() == false)
-	comprueba('sin gastar monedero', c.metidas == 0)
-	comprueba('siguen los 5 disponibles', c.disponible() == 5)
-
+	comprueba('se cierra en el primer frame', c.echado and h.bloqueos == 1)
+	comprueba('el motivo es el arranque', c.motivo() == 'arrancando')
+	comprueba('y la moneda se rechaza', not c.moneda())
+	comprueba('se cuenta el rechazo', c.rechazadas == 1)
+	comprueba('el log lo dice', h.log[1] == 'la maquina esta arrancando: boton de moneda cerrado')
 	c.listo = true
 	c.frame()
-	comprueba('al terminar el arranque se suelta', h.sueltas == 1)
-	comprueba('ya no hay motivo', c.motivo() == nil)
-	comprueba('y ahora si entra', c.moneda() == true)
+	comprueba('al terminar el arranque se abre', c.echado == false and h.sueltas == 1)
+	comprueba('y la moneda entra', c.moneda())
 end
 
-print('\n9. arrancar sin monedero deja el boton cerrado igual')
+print('\n3. la maquina llena cierra el boton, y se abre al gastar')
 do
-	local c, h = nuevo(0)
-	c.listo = false
+	local c, h = nuevo()
 	c.frame()
-	comprueba('cerrado por arranque', c.motivo() == 'arrancando')
-
-	c.listo = true
+	h.lleno = true
 	c.frame()
-	comprueba('sigue cerrado, ahora por falta de creditos', c.motivo() == 'sin creditos')
-	comprueba('no se ha soltado en ningun momento', h.sueltas == 0)
-	comprueba('y un solo bloqueo', h.bloqueos == 1)
+	comprueba('lleno: se cierra', c.echado and h.bloqueos == 1)
+	comprueba('el motivo es lleno', c.motivo() == 'lleno')
+	comprueba('la moneda se rechaza', not c.moneda())
+	comprueba('el log lo dice', h.log[#h.log] == 'la maquina esta llena: boton de moneda cerrado')
+	local antes = h.sueltas   -- la primera decision (abierto) ya llamo a soltar
+	h.lleno = false
+	c.frame()
+	comprueba('al gastar un credito se abre', c.echado == false and h.sueltas == antes + 1)
 end
 
-print('\n10. sin monedero: cerrojo ilimitado, solo cierra en el arranque')
+print('\n4. solo se llama a bloquear cuando cambia la situacion')
 do
-	local hechos = { bloqueos = 0, sueltas = 0 }
-	local c = CER.nuevo{
-		ilimitado = true,
-		bloquear = function() hechos.bloqueos = hechos.bloqueos + 1 end,
-		soltar   = function() hechos.sueltas = hechos.sueltas + 1 end,
-	}
-
-	c.listo = false
-	c.frame()
-	comprueba('cerrado mientras arranca', hechos.bloqueos == 1)
-	comprueba('y la moneda se rechaza', c.moneda() == false)
-
+	local c, h = nuevo{ listo = false }
+	for _ = 1, 10 do c.frame() end
+	comprueba('un solo bloqueo en diez frames', h.bloqueos == 1)
 	c.listo = true
-	c.frame()
-	comprueba('luego se abre', hechos.sueltas == 1)
+	for _ = 1, 10 do c.frame() end
+	comprueba('una sola suelta', h.sueltas == 1)
+end
 
-	-- y ya no se cierra nunca por falta de creditos
-	for i = 1, 50 do
-		comprueba_silencio = c.moneda()
-		c.frame()
-	end
-	comprueba('entran todas las monedas', c.metidas == 50)
-	comprueba('y no vuelve a bloquear', hechos.bloqueos == 1)
-	comprueba('el limite no aplica', c.disponible() == math.huge)
-	comprueba('y se dice asi en el log', c.cuantas() == 'las que quiera')
+print('\n5. echado aunque el motivo ya no este: rechaza hasta el frame siguiente')
+do
+	-- La moneda se cuenta ANTES de c.frame(): en ese frame el cerrojo sigue
+	-- echado aunque la maquina ya tenga sitio. Se rechaza; el siguiente entra.
+	local c, h = nuevo()
+	h.lleno = true
+	c.frame()
+	h.lleno = false
+	comprueba('sigue echado hasta su frame', c.echado == true)
+	comprueba('y la moneda de ese frame se rechaza', not c.moneda())
+	comprueba('sin motivo a la vista', c.motivo() == nil)
+	c.frame()
+	comprueba('el frame siguiente la deja entrar', c.moneda())
+end
+
+print('\n6. sin opciones no revienta')
+do
+	local c = CER.nuevo()
+	c.frame()
+	comprueba('abierto y la moneda entra', c.moneda())
 end
 
 print(string.format('\n=== cerrojo: %d ok, %d fallos ===', ok, fallos))

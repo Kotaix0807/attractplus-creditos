@@ -1,9 +1,7 @@
 -- aviso.lua - el cuadro que avisa de creditos que se quedan dentro del juego.
 --
--- El monedero paga por lo que se juega, no por lo que se mete (ver
--- monedero.lua), asi que meter monedas dentro de una partida ya no arruina a
--- nadie. Pero sigue habiendo algo que explicar: esos creditos solo valen en
--- esta maquina, y al salir se quedan aqui.
+-- Con monedas de verdad, los creditos que se quedan dentro de la maquina al
+-- salir son dinero perdido: solo valen en este juego y al salir se quedan aqui.
 --
 -- El cuadro aparece SOLO si el jugador ha metido monedas durante la partida y
 -- quedan sin gastar. Entrar a mirar un juego y salir no molesta a nadie: para
@@ -68,13 +66,12 @@ function M.nuevo(op)
 		-- Si nos dan una funcion para leer los creditos de verdad, se usa esa
 		-- y la estimacion se queda de reserva.
 		exacto    = op.dentro,
-		se_pierden = op.se_pierden and true or false,
 		entrado   = math.max(0, math.floor(op.entrado or 0)),
 		metido    = 0,   -- lo que ha metido el jugador, aparte del lanzamiento
 		consumido = 0,
 		espera    = math.max(1, math.floor(op.espera or 300)),   -- ~5 s a 60 Hz
 		-- Antirrebote de la tecla de salir. El boton de moneda ya lo tenia
-		-- (monedero.lua, M.pulsador) y este no: un microinterruptor abre y
+		-- (entradas.lua, M.pulsador) y este no: un microinterruptor abre y
 		-- cierra varias veces en unos milisegundos al pulsarlo, asi que la
 		-- misma pulsacion daba DOS flancos -- el primero pintaba el cuadro y
 		-- el segundo lo confirmaba tres frames despues. El jugador veia que no
@@ -298,32 +295,11 @@ function M.nuevo(op)
 		return 'off'
 	end
 
-	-- Las lineas del cuadro, para que quien dibuje no tenga que pensar.
-	--
-	-- saldo es lo que le queda al jugador en el monedero. Que se pierdan o no
-	-- los creditos de dentro depende de CUANDO se cobraron (op.se_pierden):
-	--
-	--   cobro al jugar  -> meter la moneda no costo nada, el monedero esta
-	--                      intacto y el aviso puede prometerlo.
-	--   cobro al meter  -> el credito ya salio del monedero, asi que lo que se
-	--                      queda dentro de la maquina SE PIERDE de verdad.
-	--
-	-- En modo manual no hay monedero (saldo nil) y tampoco se puede prometer
-	-- nada.
-	function a.lineas(saldo)
+	-- Las lineas del cuadro (modo salir x2, GA_AVISO_COMBO=0), para que quien
+	-- dibuje no tenga que pensar. El modo combinacion lo dibuja pantalla.lua.
+	function a.lineas()
 		local n = a.dentro()
-		local tercera
 		local segunda
-
-		if a.se_pierden then
-			tercera = saldo
-				and ('SI SALES AHORA LOS PIERDES. MONEDERO: ' .. tostring(saldo))
-				or 'SI SALES AHORA LOS PIERDES'
-		elseif saldo then
-			tercera = 'SOLO VALEN AQUI. TU MONEDERO NO SE TOCA: ' .. tostring(saldo)
-		else
-			tercera = 'SI SALES AHORA LOS PIERDES'
-		end
 
 		-- Con el numero leido de la RAM se afirma; estimando, no. El cuadro
 		-- puede salir con la estimacion a cero (ver puede_quedar), asi que
@@ -345,7 +321,7 @@ function M.nuevo(op)
 		return {
 			'OJO',
 			segunda,
-			tercera,
+			'SI SALES AHORA LOS PIERDES',
 			'',
 			'SALIR otra vez para salir',
 			'START para seguir jugando',
