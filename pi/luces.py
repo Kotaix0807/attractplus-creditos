@@ -38,6 +38,8 @@ import time
 
 ESCUCHA = os.environ.get("ESCUCHA", "10.55.0.1")
 PUERTO = int(os.environ.get("PUERTO", "7000"))
+# Quien puede mandar ordenes: la cabina y la propia Pi (pruebas locales).
+PERMITIDOS = set(os.environ.get("PERMITIDOS", "10.55.0.2 10.55.0.1 127.0.0.1").split())
 BUS = os.environ.get("I2C_BUS", "/dev/i2c-1")
 DIRECCION = 0x40
 FRAME = 0.017            # ~58 fotogramas/s, el ritmo del loop del Arduino
@@ -557,6 +559,13 @@ def servir():
         if srv is not None:
             try:
                 nuevo, de = srv.accept()
+                # Solo la cabina (y la propia Pi, para probar). Linux acepta
+                # paquetes a 10.55.0.1 por CUALQUIER interfaz: sin esto, un equipo
+                # del wifi con una ruta a mano podria abrir la ranura.
+                if de[0] not in PERMITIDOS:
+                    nuevo.close()
+                    log("rechazo una conexion de %s:%d" % de)
+                    raise BlockingIOError
                 if cliente is not None:
                     cliente.close()
                     log("cliente sustituido")
