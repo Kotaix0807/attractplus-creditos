@@ -310,7 +310,12 @@ def arduino_reiniciar():
     return _ok()
 
 
-def volumen(nivel):
+F_COIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "coin.wav")
+
+
+def volumen(nivel, sonar=False):
+    """Cambia el volumen de 'Master'. Con sonar, reproduce coin.wav en los
+    altavoces de la cabina para oir lo fuerte que ha quedado."""
     try:
         nivel = int(nivel)
     except (TypeError, ValueError):
@@ -319,7 +324,18 @@ def volumen(nivel):
     auditar("volumen", str(nivel))
     rc, _, err = ejecutar(["amixer", "-q", "sset", "Master", "%d%%" % nivel, "unmute"],
                          timeout=10)
-    return _ok(nivel=nivel) if rc == 0 else _err(err or "fallo al cambiar el volumen")
+    if rc != 0:
+        return _err(err or "fallo al cambiar el volumen")
+    if sonar:
+        # paplay (compat PipeWire) necesita el runtime del usuario; en segundo
+        # plano para no hacer esperar a la pagina.
+        os.environ.setdefault("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid())
+        try:
+            subprocess.Popen(["paplay", F_COIN], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+        except OSError as e:
+            return _err("volumen cambiado, pero no pude sonar: %s" % e)
+    return _ok(nivel=nivel)
 
 
 def volumen_actual():

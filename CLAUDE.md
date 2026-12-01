@@ -3421,6 +3421,34 @@ siempre se apaga. Esquema cable a cable: artifact «LEDs desde la Pi».
 - Falta: pasar el cable de la Pi a la cabina (ese día estaba en el adaptador USB
   de hp-envy) y probarlo de punta a punta; cablear el relé.
 
+**El panel ya no habla de Arduino (2026-12-01):** se quitó el botón «Reiniciar
+Arduino» de `pi/web/index.html` (sólo cerraba y reabría la conexión con
+`luces.py`). **«Reiniciar cabina» reinicia también la Pi:** lo hace
+`pi/portero.py` (`_reiniciar_pi_si`), 5 s después y sólo si la cabina contestó
+`ok` (ella comprueba login y CSRF). Es seguro porque la cabina no abre el
+frontend hasta que vuelven las luces (`esperar_luces.sh`). Medido en los
+registros del PCA, por la API real: brillo 60 → máximo 963 (= 4095·60/255) sin
+tocar el canal 13; «Reiniciar monedero» corta el canal 13 1,51 s con el relé
+(canal 15) vivo 2,03 s. La ruta `/api/arduino/reiniciar` sigue en el backend
+de la cabina, sin botón.
+
+**Cabina suspendida o apagada = PCA dormido (2026-12-01):** al suspender, la
+conexión TCP no se cierra (queda colgada) y `luces.py` seguía animando. Ahora,
+si pasan `SILENCIO` (10 s) sin nada de la cabina —`moneyBank.py` manda un latido
+por segundo—, pone todos los canales a FULL OFF (monedero y relé incluidos) y el
+PCA en SLEEP. Al volver a oírla lo despierta y **recalibra el monedero**: lo
+repite la secuencia de Eloy de `rebootMoneyBank` (solenoide activo, alimentación
+cortada 1,5 s, alimentación de vuelta, solenoide fuera a los 2,030 s: arranca con
+el solenoide 0,53 s) y después el relé queda como pidió `M`. **La primera versión
+lo alimentaba con el solenoide 2,03 s** y es justo lo que el comentario de Eloy en
+`moneyBank.py` avisa que «deja aceptar monedas de más»; se corrigió el mismo día
+(aunque los «2 créditos por moneda» de esa tarde eran otra cosa: el monedero
+mandaba una ráfaga de 3 pulsos, ajuste del hardware). Medido congelando
+`moneyBank.py` con `kill -STOP` (lo mismo que ve la Pi al suspender): dormido a
+los ~10 s y despierto al instante. Efecto: con la cabina apagada o reiniciándose,
+las luces se apagan; y al encender la Pi quedan apagadas hasta que la cabina se
+conecta.
+
 **Trampa vista ese día:** si el adaptador wifi de la Pi (Tenda, `wlx…`) se
 enchufa con la Pi ya encendida, `netplan-wpa-wlx….service` falla («Dependency
 failed») y no lo reintenta: la Pi queda sin IP y Tailscale (y con él el panel

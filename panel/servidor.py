@@ -158,7 +158,8 @@ def api_volumen_get():
 @app.post("/api/volumen")
 @requiere_csrf
 def api_volumen():
-    return jsonify(acciones.volumen(cuerpo().get("nivel", 80)))
+    c = cuerpo()
+    return jsonify(acciones.volumen(c.get("nivel", 80), c.get("sonar") is True))
 
 
 @app.post("/api/sonido/prueba")
