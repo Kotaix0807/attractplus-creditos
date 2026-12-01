@@ -1,0 +1,30 @@
+# Servicio del SISTEMA (no de usuario): /etc/systemd/system/luces.service
+#
+# Arranca al principio del todo, sin esperar a la red ni a la sesion del
+# usuario: el bus I2C existe desde el primer segundo del kernel, y la IP del
+# cable (10.55.0.1) la espera luces.py solo, reintentando. Como servicio de
+# usuario arrancaba a los ~48 s de encender la Pi.
+#
+# Corre como root porque a esta altura udev todavia no ha dado /dev/i2c-1 al
+# grupo dialout. Encerrado: no puede escribir en el disco ni ganar privilegios.
+# Sin PrivateTmp: obliga a esperar a que se monte /tmp (de 17 a 25 s medido).
+[Unit]
+Description=Luces de la cabina y rele del monedero (PCA9685 por I2C)
+DefaultDependencies=no
+After=systemd-journald.socket
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=simple
+Environment=ESCUCHA=10.55.0.1
+Environment=PUERTO=7000
+ExecStart=/usr/bin/python3 -u /home/ubuntu/luces.py
+Restart=always
+RestartSec=2
+ProtectSystem=strict
+ProtectHome=read-only
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=sysinit.target

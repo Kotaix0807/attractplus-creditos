@@ -45,6 +45,7 @@ UPDATE_TIME = 0.1
 ARDUINO_TIME = 3
 RETRY_TIME = 5
 PUERTO_TIME = 5        # cada cuanto se comprueba que el puerto sigue existiendo
+LATIDO_TIME = 1        # con la Pi: cada cuanto se manda una linea vacia (ver checkArduinoConnection)
 ANIM_ATRACCION = "8"   # show rotatorio de animaciones
 
 # Mapa provisional: boton de accion de P1 (1..6) -> canal de LED del panel.
@@ -67,6 +68,7 @@ minigame = False     # el PC reclamo el panel por el FIFO
 fifoBuf = ""
 openPort = None  # ruta del puerto abierto (para ver si desaparece)
 lastRevision = 0.0
+lastLatido = 0.0
 
 def findPort():
     forzado = os.environ.get("ARDUINO_PORT")                   # util para pruebas / montajes raros
@@ -113,7 +115,9 @@ def initArduino():
     try:
         # write_timeout: una escritura a una placa colgada/desenchufada falla en
         # vez de bloquear el demonio para siempre.
-        conection = serial.Serial(port, BAUD_RATE, write_timeout=2)
+        # serial_for_url acepta tambien "socket://10.55.0.1:7000": las luces las
+        # lleva ahora la Pi (pi/luces.py), por el cable, con ARDUINO_PORT.
+        conection = serial.serial_for_url(port, BAUD_RATE, write_timeout=2)
         openPort = port
         # Abrir el puerto reinicia la placa: esperar a que arranque y volver a
         # mandarle todo, porque ha vuelto a su estado inicial.
@@ -298,10 +302,20 @@ def rebootMoneyBank():
 
 
 def checkArduinoConnection():
-    global lastRevision, conection
+    global lastRevision, lastLatido, conection
+    # Con la Pi (socket://) no hay /dev que desaparezca: si la Pi se reinicia, la
+    # conexion muere en silencio y, como solo se escribe al cambiar algo, la Pi se
+    # quedaria en atraccion con el rele cerrado aunque haya partida. Una linea
+    # vacia por segundo (luces.py la ignora) hace fallar el write enseguida, y
+    # initArduino reconecta y re-manda todo.
+    if openPort and "://" in openPort and time.monotonic() - lastLatido > LATIDO_TIME:
+        lastLatido = time.monotonic()
+        if sendRawData("") is False:
+            return False
     if time.monotonic() - lastRevision > PUERTO_TIME:
         lastRevision = time.monotonic()
-        if openPort and not os.path.exists(openPort):
+        # Solo un puerto de verdad (/dev/...) puede desaparecer; una URL no.
+        if openPort and "://" not in openPort and not os.path.exists(openPort):
             try:
                 conection.close()
             except Exception:

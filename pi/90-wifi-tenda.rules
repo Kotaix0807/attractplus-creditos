@@ -1,0 +1,6 @@
+# /etc/udev/rules.d/90-wifi-tenda.rules en la Pi.
+# Wifi USB (Tenda AIC8800): si el adaptador aparece con la Pi ya encendida (se
+# enchufa tarde, o tarda en pasar de modo pendrive a wifi), el servicio de netplan
+# ya fallo con "Dependency failed" y no se reintenta: la Pi se queda sin red ni
+# Tailscale. Cada vez que aparece la interfaz, se relanza.
+ACTION=="add", SUBSYSTEM=="net", KERNEL=="wlxc83a35081b64", RUN+="/bin/systemctl --no-block restart netplan-wpa-wlxc83a35081b64.service"

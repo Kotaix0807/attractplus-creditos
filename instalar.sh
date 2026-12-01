@@ -1396,6 +1396,9 @@ Description=Monedero de la cabina: rele por puerto serie (moneyBank.py)
 [Service]
 Type=simple
 WorkingDirectory=$AQUI/arduino
+# Las luces y el rele los lleva la Raspberry Pi (pi/luces.py), por el cable.
+# Para volver al Arduino por USB, borra esta linea.
+Environment=ARDUINO_PORT=socket://10.55.0.1:7000
 # -u: sin buffer, para que sus print (LEDs, monedero...) lleguen al journal al momento
 ExecStart=$python -u $py
 Restart=always

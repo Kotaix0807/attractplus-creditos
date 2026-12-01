@@ -44,8 +44,9 @@ compartido (cerrojo, cobro al meter, devolución, contador físico) está en la
 rama **`monedero-frontend`** (la parte del frontend) y en
 **`creditos-monedero-frontend`** (la de MAME, que era un repo aparte hasta que
 se fundieron el 2026-09-03).
-Encenderlo otra vez son dos interruptores: `GA_MONEDERO=1` y activar el plugin.
-Sus pruebas siguen pasando, porque los escenarios lo piden explícitamente.
+**El 2026-11-30 se quitó de `master`** al partir `creditos.lua` en módulos (ver
+«creditos.lua partido en módulos»): ya no basta con `GA_MONEDERO=1`. Volver a él
+es traerlo de esas ramas.
 
 Dos cosas que quedan sueltas con este flujo, por si se quieren retomar:
 
@@ -70,8 +71,8 @@ Dos diseños anteriores, hoy superados por «monedas de verdad» (ver arriba):
 
 El sistema completo (cerrojo, cobro al meter, devolución, contador físico) se
 conserva en las ramas **`monedero-frontend`** (frontend) y
-**`creditos-monedero-frontend`** (MAME). Se reactiva con `GA_MONEDERO=1` y el
-plugin encendido; sus pruebas siguen pasando.
+**`creditos-monedero-frontend`** (MAME). En `master` ya no está (se quitó el
+2026-11-30); el plugin `Creditos.nut` sigue en el repo, apagado y huérfano.
 
 ## Objetivo
 
@@ -155,9 +156,8 @@ jugador mete durante la partida -> al volver, el plugin lee "saldo"
   veces. (Ese error estuvo escrito y se quitó.)
 - Nada de generar un `.lua` por lanzamiento, como ya decía este documento.
 
-Ficheros en `creditos/`: `creditos.lua`, `monedero.lua`
-(la cuenta), `tarifa.lua` (el DIP), `poner_1c1c.lua` + `.sh` (pasada única),
-`groovymame.cfg` (emulador de ejemplo), `README.md`, `pruebas/`.
+(Histórico: este monedero se quitó de `master` el 2026-11-30. Los ficheros de
+`creditos/` de hoy están en «creditos.lua partido en módulos».)
 
 ## Los créditos que se quedan dentro del juego
 
@@ -255,6 +255,10 @@ número del cuadro de salida: exacto en los juegos de `creditos.dat`, estimado p
 monedas y START en el resto. El demonio lo manda mientras MAME corre; en el menú
 manda el `saldo` si hay monedero, y si no, 0. Verificado en Pac-Man metiendo tres
 monedas desde Lua: el fichero sube 0→1→2→3.
+
+**Corregido el 2026-11-30:** `moneyBank.py` ya NO lee `creditos_juego`; hoy su
+único lector es el panel (`panel/comun.py`). El display de 7 segmentos de arriba
+es historia.
 
 Dos cosas comprobadas que importan:
 
@@ -1169,10 +1173,9 @@ for tag, scr in pairs(manager.machine.screens) do scr:snapshot('/ruta.png') brea
 
 | Variable | Por defecto | Qué hace |
 |---|---|---|
-| `GA_CREDITOS` | – | créditos a insertar; manda sobre el fichero |
-| `GA_ARCHIVO` | `$HOME/.attract/creditos.txt` | fichero del monedero |
 | `GA_TARIFA` | `1c1c` | `1c1c`, `auto` (sólo compensa), `off` (ignora los DIP) |
-| `GA_VIGILAR` | 1 | `0` para no llevar la cuenta durante la partida |
+| `GA_TARIFA_GLOBAL` | `~/.attract/tarifa_global` | `freeplay` o pesos; la escribe el panel. `off` la ignora |
+| `GA_VIGILAR` | 1 | `0` para no contar las monedas del jugador |
 | `GA_AVISO` | 1 | `0` para no avisar al salir con créditos dentro |
 | `GA_ARRANQUE` | 300 | frames MÍNIMOS de arranque tapado (pantalla negra, moneda cerrada) |
 | `GA_ARRANQUE_MAX` | 1800 | tope de ese arranque |
@@ -1180,33 +1183,28 @@ for tag, scr in pairs(manager.machine.screens) do scr:snapshot('/ruta.png') brea
 | `GA_ESTABLE` | 120 | frames que el contador debe estar a cero para darlo por listo |
 | `GA_LIMPIAR` | 1 | `0` para no quitar los créditos que la máquina trae puestos |
 | `GA_GRACIA` | 600 | frames tras el arranque en que se sigue barriendo lo que aparezca sin moneda del jugador (defender copia su NVRAM a la RAM un pelín tarde y el barrido de un disparo no lo veía) |
-| `GA_COMPROBAR` | 90 | frames de gracia para ver si la moneda llegó; si no, se devuelve |
+| `GA_COMPROBAR` | 90 | frames para ver si la moneda llegó al contador; si no, no se cuenta (y si ni se movió, la placa está llena) |
 | `GA_ANTIRREBOTE` | 8 | frames que se ignoran tras una moneda, contra el rebote |
 | `GA_VELOCIDAD` | 0 | velocidad al arrancar, en % (100 normal, 0 sin freno) |
 | `GA_AUTO` | 0 | `1` para alargar el arranque hasta detectar que la placa está lista |
 | `GA_AJUSTES` | `arranque.dat` | fichero de ajustes por juego |
 | `GA_TURBO` | 1 | `0` para no acelerar el emulador durante el arranque |
 | `GA_ASENTAR` | 180 | frames que se deja asentar la RAM antes de contar |
-| `GA_LIMPIAR` | 1 | `0` para no quitar los créditos que la máquina trae puestos |
-| `GA_MONEDERO` | – | `1` para el monedero compartido con el frontend; apagado = monedas de verdad |
-| `GA_COBRO` | `meter` | `meter` cobra la moneda al meterla (contador físico); `jugar` cobra al gastarla |
-| `GA_CERROJO` | 1 | `0` para no limitar las monedas del jugador a su monedero |
-| `GA_MENSAJE` | 150 | frames que dura el aviso al meter una moneda |
-| `GA_PULSO` | 8 | frames con la moneda pulsada |
-| `GA_HUECO` | 8 | frames entre monedas |
-| `GA_ESPERA` | 0 | frames extra de espera |
+| `GA_CERROJO` | 1 | `0` para no cerrar nunca el botón de moneda (arrancando o máquina llena) |
+| `GA_LIMITE` | 9 | créditos que admite la placa; al llegar se cierra el botón |
+| `GA_PULSO` | 8 | frames con la moneda pulsada cuando la metemos nosotros (panel, free play) |
+| `GA_HUECO` | 8 | frames entre esas monedas |
+| `GA_MONEDERO_SWITCH`, `GA_CREDITOS_JUEGO`, `GA_AVISO_LED`, `GA_PANEL_CMD`, `GA_MONEDAS_LOG`, `GA_JUEGO_ACTUAL`, `GA_BOTONES_JUEGO` | `~/.attract/…` | `off` apaga ese fichero. Las pruebas y `videos.sh` los apagan todos |
 | `GA_MONEDA` | COIN1 | token de entrada |
 | `GA_VERBOSO` | – | `1` para diagnóstico |
 
 Guarda su estado en la global `GA_ESTADO` a propósito: si fueran locales del
 chunk, el recolector de basura podría llevarse la suscripción al notificador.
 
-Los dos módulos vecinos, `tarifa.lua` (el DIP) y `monedero.lua` (la cuenta), se
-cargan con `dofile`. La ruta se saca de `debug.getinfo(1,'S').source` —
-**verificado** que funciona en el contexto de `-autoboot_script`, igual que `os`,
-`io` y `dofile`. `monedero.lua` no habla con MAME a propósito: recibe funciones
-para leer el botón y guardar, así que su contabilidad se prueba con `lua` a
-secas.
+Los módulos de al lado se cargan con `dofile`. La ruta se saca de
+`debug.getinfo(1,'S').source` — **verificado** que funciona en el contexto de
+`-autoboot_script`, igual que `os`, `io` y `dofile`. Qué hay en cada uno: ver
+«creditos.lua partido en módulos».
 
 ## API de Attract-Mode Plus (leída en el código de este repo)
 
@@ -1273,11 +1271,10 @@ Con AM+ compilado, esto ya no es lectura de código sino medición:
 
 ## Cómo se prueba el plugin
 
-`creditos/pruebas/correr.sh` — 84 comprobaciones del
-plugin, 24 del analizador de tarifas, 46 del monedero, 53 del cuadro de aviso,
-46 de la lectura y escritura en memoria, 23 de los ajustes por juego, 37 del
-cerrojo de la moneda y 7 del importador de cheats, y no
-necesita AM+ compilado ni emulador.
+`creditos/pruebas/correr.sh` — las pruebas del plugin y de los módulos Lua
+(tarifas, pulsador, aviso, memoria, ajustes, cerrojo), el importador de cheats
+y `globales.sh` (variables globales no previstas). No necesita AM+ compilado ni
+emulador. En la cabina comprueba además que todos los `.lua` compilan con Lua 5.5.
 
 Truco: `extlibs/squirrel` no depende de nada externo, así que se compila un
 intérprete mínimo (`sqhost.cpp`, ~50 líneas) con las **mismas fuentes de
@@ -1289,25 +1286,12 @@ Se comprobó que las pruebas sirven de algo rompiendo el plugin a mano: 5 de 6
 mutaciones las detectan. La que no: quitar el `close()` del buzón, porque
 Squirrel cierra el fichero por conteo de referencias al salir del ámbito.
 
-Y una prueba de integración de verdad, `pruebas/integracion.sh`, que reproduce
-la avería de los créditos perdidos: tres monedas, una partida con una moneda
-extra metida por el camino, y comprobar que al volver queda exactamente un
-crédito. La moneda «del jugador» se finge sustituyendo la función que el
-vigilante usa para leer el botón (por eso `monedero.lua` no habla con MAME) y
-pulsando además la entrada de verdad, para que el juego conceda el crédito. Más
-en detalle, `pruebas/integracion.sh`: arranca AM+
-bajo Xvfb en un directorio de configuración temporal, con el plugin activado,
-lanza GroovyMAME y vuelve. Un layout de prueba dispara las señales, porque bajo
-Xvfb no hay quien pulse botones. Comprueba cuatro cosas sin criterio humano:
-el marcador encima del layout (midiendo píxeles), los créditos llegando a MAME,
-que la moneda metida durante la partida se descuenta, y que con lo que queda se
-juega otra partida.
-
-Y `pruebas/aviso_mame.sh`, 56 comprobaciones dentro de MAME: frenar, confirmar,
+Y `pruebas/aviso_mame.sh`, 39 comprobaciones dentro de MAME (en la cabina): frenar, confirmar,
 cancelar con START, rendirse solo, no molestar al que sólo entra a mirar,
-`GA_AVISO=0`, el caso del jugador despistado (cuatro monedas metidas en la
-partida, una jugada, monedero de 10 a 9) y que los créditos se lean de la RAM
-cuando el juego está en `creditos.dat`. La tecla de salir se finge sustituyendo la
+`GA_AVISO=0`, máquina llena, monedas durante el arranque, barrido, moneda que
+la placa no recoge, lectura de la RAM, reinicio de placa (elevator) y
+`nvram=0`. Apaga todos los ficheros de `~/.attract`: corrida en la cabina, no
+mueve el relé de verdad ni apunta monedas falsas en `monedas.log`. La tecla de salir se finge sustituyendo la
 función que la lee; **límite de esa simulación**: no es una pulsación real, así
 que en el caso «no avisar» sólo se comprueba que no frenamos la salida.
 
@@ -3287,6 +3271,177 @@ defecto solo en GroovyArcade.
 
 **Pendiente:** enganchar `frontend.sh` y que Eloy pruebe un login completo
 (su clave no es la de por defecto).
+
+## creditos.lua partido en módulos, y fuera el monedero (2026-11-30)
+
+Pedido por Eloy: `creditos.lua` tenía 3200 líneas y costaba entenderlo. Se partió
+por tareas y se podó el monedero compartido (apagado desde agosto; entero en las
+ramas `monedero-frontend` y `creditos-monedero-frontend`).
+
+| Fichero | Qué hace |
+|---|---|
+| `creditos.lua` | sólo orquesta: monta los módulos y llama a los pasos de cada frame en orden (`por_frame`) |
+| `config.lua` | todas las `GA_*` y los ajustes de `arranque.dat` |
+| `entradas.lua` | buscar y leer botones; el pulsador con antirrebote |
+| `ficheros.lua` | los ficheros de `~/.attract` (demonio y panel) |
+| `precio.lua` | la tarifa de este arranque (usa `tarifa.lua` para leer los DIP) |
+| `freeplay.lua` | el free play juego a juego, con sus tablas |
+| `arranque.lua` | el arranque tapado y la NVRAM |
+| `memoria.lua` | el contador de la RAM: `creditos.dat`, BCD, dos dígitos, copias |
+| `cerrojo.lua` | el botón cerrado mientras arranca y con la máquina llena |
+| `aviso.lua` | el cuadro al salir con créditos dentro |
+| `panel.lua` | órdenes del panel web, joystick virtual, botones del juego |
+| `grabar.lua` | grabar vídeo (sólo con `GA_GRABAR` / `GA_GRABAR_TECLA`) |
+| `pantalla.lua` | lo que se pinta encima del juego |
+
+**Trampa que salió al partirlo, y es de MAME:** el `-autoboot_script` corre con
+su PROPIO entorno de globales, y los ficheros cargados con `dofile` ven otro. O
+sea que `GA_ESTADO` vale `nil` dentro de un módulo (reventó en la primera prueba).
+El estado les llega por `K.estado()`, y el reinicio de placa por cambio de DIP
+(que toca `GA_ESTADO` y `GA_RESET_TARIFA`) se hace en `creditos.lua`.
+`pruebas/globales.sh` lo vigila: con `luac -l` busca globales no previstas, y las
+`GA_*` sólo se permiten en los scripts que lanza MAME.
+
+**Cómo se comprobó que no cambia nada:** con el `creditos.lua` viejo (`HEAD`) y
+el nuevo, el mismo log en 22 juegos (pacman, dkong, missile, tapper, elevator,
+btime, gauntlet, polepos, joust, frogger, dkong3, atetris, ddragon, ssriders,
+mwalk, defender, digdug, qbert, commando, robotron, mappy, 1943), con tarifa
+normal y en free play. Sólo cambian los dos mensajes del monedero. Más
+`correr.sh` y `aviso_mame.sh` en verde.
+
+**Lo que se fue con el monedero:** `GA_MONEDERO`, `GA_CREDITOS`, `GA_ARCHIVO`,
+`GA_COBRO`, `GA_SINCRONIZAR`, `GA_ESPERA`, `GA_MENSAJE`, `monedero.lua`, el
+sincronizador de `memoria.lua`, el límite por saldo del cerrojo, el cartel
+«CREDITO PARA ESTE JUEGO. MONEDERO: N» y `pruebas/integracion.sh`. Las secciones
+de más arriba que los citan son historia. **Pendiente de decidir:** el plugin del
+frontend `Creditos.nut` (apagado) se quedó sin nadie que lea su `creditos.txt`.
+
+## PENDIENTE: los LEDs pasan del Arduino a la Raspberry Pi (2026-11-30)
+
+**Por qué.** Los LEDs (PWM del PCA9685) metían líneas horizontales móviles en el
+CRT, y su intensidad dependía del brillo. Desfasar los canales (`477f684`) y la
+masa en estrella **no bastaron**. Lo que lo quitó **por completo** fue enchufar
+el Arduino a la Pi en vez de a la cabina: el ruido entraba por la masa del
+**cable USB**, que une la masa de los LEDs con la del PC y, de ahí, con la del
+VGA. Ethernet lleva transformadores y aísla las masas, así que la Pi (con su
+propio cargador y unida a la cabina sólo por el cable de red) es un aislador
+gratis. Probado antes con una batería: sin USB, el ruido bajaba mucho.
+
+**Decisión de Eloy:** que la Pi maneje el PCA directamente, sin Arduino.
+
+**Hecho y verificado:**
+- Pi = **Raspberry Pi 2 Model B** (cabecera de 40 pines). I2C ya activo
+  (`dtparam=i2c_arm=on`, `/dev/i2c-1`). El usuario `ubuntu` está en `dialout`,
+  que es el dueño de `/dev/i2c-1`: no hace falta instalar nada.
+- Cableado: Pi pin 1 (3,3 V) → VCC del PCA (**nunca 5 V**: las resistencias del
+  PCA subirían SDA/SCL a 5 V y quemarían la Pi), pin 6 → GND, pin 3 → SDA,
+  pin 5 → SCL. El PCA responde en **0x40** (y 0x70, la dirección «all-call»).
+- Probado escribiendo por ioctl en `/dev/i2c-1`: el prescaler queda en 5
+  (1000 Hz), MODE1 = 0x20 y MODE2 = 0x04.
+
+**Resuelto (2026-12-01):** con todo cableado, los canales 0-12 y 14 a FULL ON
+(escritos desde la Pi por ioctl) encienden todas las luces. El primer intento no
+encendió porque faltaba cablear el lado de potencia.
+
+**Para entrar a la Pi sin red:** a hp-envy puede estar conectada por un
+adaptador USB-LAN (`enx6c1ff76586c0`, sin IPv4). Se la encuentra con
+`ping -6 ff02::1%enx6c1ff76586c0` y se entra por su IPv6 de enlace local
+(`fe80::ba27:ebff:feb2:151a%enx...`). Sirve aunque su wifi no levante.
+
+**Pendiente de cablear:** el relé de aceptar monedas pasa del pin 2 del Arduino
+al **canal 15 del PCA → ULN B pin 11 → IN del módulo relé** (activo a nivel
+bajo, como antes; el PCA arranca con todo apagado, o sea con la ranura
+cerrada). VCC del relé al pin 4 de la Pi (5 V) y GND al pin 14. **No** conectar
+el IN directo a un GPIO: con 3,3 V un módulo de 5 V activo a nivel bajo no
+siempre se apaga. Esquema cable a cable: artifact «LEDs desde la Pi».
+
+**Software, hecho el 2026-12-01:**
+- `pi/luces.py` + `pi/luces.service` (en la Pi: `~/luces.py` y
+  `/etc/systemd/system/luces.service`, servicio del SISTEMA, no de usuario). Traducción directa de `Arcade.ino`: mismo protocolo
+  M/R/L/A/B/P/X, las 24 animaciones, la marquesina y el desfase. El relé de
+  aceptar monedas va en el **canal 15** (M1 = acepta). Escucha en
+  `10.55.0.1:7000`; un cliente a la vez; si el cliente se va, cierra el relé y
+  vuelve a la atracción. `python3 luces.py --self-check` lo prueba sin PCA.
+  Medido en la Pi 2: ~7 % de CPU. Probado por TCP desde la Pi: M1 abre el relé
+  y al desconectarse se cierra.
+- `moneyBank.py`: `serial.serial_for_url` (entiende `socket://`) y el chequeo de
+  «el puerto desapareció» sólo para rutas `/dev`. El servicio de la cabina lleva
+  `Environment=ARDUINO_PORT=socket://10.55.0.1:7000` (también en `instalar.sh`).
+  Respaldos en la cabina: `moneyBank.py.antes_pi` y `monedero.service.antes_pi`.
+- **Arranque rápido:** como servicio de usuario arrancaba a los 48,5 s de
+  encender la Pi (los de usuario esperan a todo: wifi, cloud-init, snapd). Ahora
+  es de sistema con `DefaultDependencies=no` y arranca a los **~18 s** (14 son
+  del kernel). Corre como root porque a esa altura udev no ha dado `/dev/i2c-1`
+  a dialout; encerrado con `ProtectSystem=strict` y `NoNewPrivileges`. **Sin
+  `PrivateTmp`**: obliga a esperar a que se monte `/tmp` (lo retrasaba a 25 s).
+  La IP del cable no aparece hasta los ~37 s (systemd-networkd va detrás de
+  cloud-init): hasta entonces las luces animan pero la cabina no puede mandar.
+- **Latido en `moneyBank.py`:** una línea vacía por segundo cuando el puerto es
+  `socket://`. Sin ella, si la Pi se reiniciaba, la conexión moría en silencio
+  (sólo se escribe al cambiar algo) y la Pi se quedaba en atracción con el relé
+  cerrado aunque hubiera partida. Medido: la cabina reconecta 5 s después de
+  que la Pi tiene la IP del cable.
+- **La barra de carga espera a las luces** (idea de Eloy, 2026-12-01). La
+  cabina arranca en ~14 s y la Pi tardaba mucho más: durante ese rato el
+  frontend ya estaba en pantalla y un juego arrancaba con la ranura cerrada y
+  sin luces. `arduino/esperar_luces.sh`, llamado desde `~/.bash_profile` de la
+  cabina justo antes de `/opt/galauncher/startfe.sh` (que es quien cierra
+  Plymouth), espera hasta que `moneyBank.py` tiene la conexión TCP establecida
+  con la Pi (`ss … dst 10.55.0.1 dport = :7000`). **No se prueba conectando**:
+  `luces.py` admite un cliente y echaría a `moneyBank.py`. Tope de 60 s
+  (`ESPERA_LUCES`): sin Pi, la cabina arranca igual. Respaldo:
+  `~/.bash_profile.antes_luces`. `instalar.sh` NO pone esa línea; en una cabina
+  nueva hay que añadirla a mano. Medido reiniciando las dos a la vez: espera
+  9 s, la barra se cierra a los 25 s en vez de a los 14 s, y al aparecer el
+  frontend las luces ya obedecen.
+- **En la Pi se apagaron `cloud-init`** (`/etc/cloud/cloud-init.disabled`; la red
+  ya estaba en `/etc/netplan/60-cable.yaml` y `90-wifi.yaml`, y la red de
+  cloud-init desactivada) **y LXD** (`snap disable lxd`, sin contenedores). La red
+  del cable pasó de ~37 s a **~28 s** y el arranque completo de 61 a 43 s.
+- **Relé cableado y probado (2026-12-01):** PCA canal 15 → ULN B pata 8; ULN B
+  pata 11 → IN del relé. Hace clic con M1/M0. Primero lo conectó al **pin 11 de
+  la Pi** (GPIO17) por una tabla mía ambigua («ULN B, pin 11»): el GPIO quedaba
+  como entrada leyendo ALTO, porque el módulo de 5 V tiraba de él hacia arriba
+  (riesgo para un pin de 3,3 V). **Decir siempre «pata del ULN» y «pin de la
+  Pi», nunca «pin N» a secas.** Conectarlo directo al PCA tampoco vale: mismo
+  problema de voltaje, lógica invertida, y el PCA arranca con las salidas en
+  BAJO, o sea con la ranura abierta hasta que corre `luces.py`.
+- **La ranura se cierra al pedir salir, no al morir MAME** (2026-12-01).
+  `moneyBank.py` cerraba el relé ~1 s después de que MAME desapareciera
+  (mira `/proc` una vez por segundo). MAME en sí sale en 0,2 s (medido con
+  pacman y sf2). Ahora `cerrar_ranura_ya()` de `creditos.lua` escribe `0` en
+  `monedero_switch` en el MISMO frame en que se confirma la salida (aviso,
+  tecla de salir sin créditos dentro, orden `salir` del panel); el demonio lo
+  lee cada 0,1 s. Si MAME no llega a salir (ESC cerrando un menú de MAME), a
+  los 60 frames se reabre sola (`e.saliendo`). Probado con la tecla fingida.
+- **Wifi de la Pi al enchufarlo tarde: arreglado con udev**
+  (`pi/90-wifi-tenda.rules` → `/etc/udev/rules.d/`): cada vez que aparece
+  `wlxc83a35081b64` se relanza `netplan-wpa-…`. Probado simulando la llegada
+  con `udevadm trigger`: wifi, Tailscale y panel volvieron solos.
+- Falta: pasar el cable de la Pi a la cabina (ese día estaba en el adaptador USB
+  de hp-envy) y probarlo de punta a punta; cablear el relé.
+
+**Trampa vista ese día:** si el adaptador wifi de la Pi (Tenda, `wlx…`) se
+enchufa con la Pi ya encendida, `netplan-wpa-wlx….service` falla («Dependency
+failed») y no lo reintenta: la Pi queda sin IP y Tailscale (y con él el panel
+web) se cae. Se arregla con `sudo systemctl restart netplan-wpa-wlx…` o
+reiniciando la Pi. Mientras tanto se entra saltando por la cabina:
+`ssh -J arcade@<cabina> ubuntu@10.55.0.1`.
+
+**Por qué la Pi desapareció de Tailscale (diagnóstico del 2026-12-01):** su
+única salida a internet es el adaptador wifi. El 30-11 a las 22:10 (Chile) el
+adaptador se reinició solo, volvió en modo pendrive («Aic MSC», `a69c:5721`) y
+la Pi se colgó entera (el journal se corta en ese segundo). El arranque anterior
+ya empezó con el adaptador sin dejarse reconocer (`error -32`), y uno de los
+reinicios de Eloy no llegó a arrancar. **Es la alimentación:** tras reiniciar,
+`vcgencmd get_throttled` da `0x50000` y el kernel dice «Undervoltage detected»
+al arrancar, justo cuando se enciende el wifi. Aplicado: watchdog de hardware
+(`RuntimeWatchdogSec=15` en `/etc/systemd/system.conf`; el de la Pi no admite
+más de 15 s), así un cuelgue se reinicia solo. `max_usb_current=1` en
+`config.txt` se puso pero **no hace nada**: el firmware actual ya da 1,2 A a los
+USB de la Pi 2 (`vcgencmd get_config` dice «unknown»). El arreglo de fondo es un
+cargador de 5,1 V y 2,5 A con un cable corto y grueso. Respaldos:
+`system.conf.antes_watchdog`, `config.txt.antes_usb`.
 
 ## Próximos pasos
 
