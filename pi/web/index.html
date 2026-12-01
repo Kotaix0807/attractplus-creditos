@@ -36,6 +36,7 @@
   .botones > * { margin:0; width:100%; font-size:.9rem; padding:.55rem .5rem; }
   .ajuste label { display:flex; justify-content:space-between; font-size:.9rem; }
   .ajuste input[type=range] { margin-bottom:1rem; }
+  .ajuste label.casilla { justify-content:flex-start; gap:.5rem; margin:-.5rem 0 1rem; }
   .peligro { --pico-background-color:#c0392b; --pico-border-color:#c0392b; }
   .peligro.outline { --pico-color:#c0392b; --pico-border-color:#c0392b; background:none; }
   .botones.tres { grid-template-columns:repeat(3,1fr); }
@@ -102,7 +103,8 @@
         <!-- Volumen: lee el nivel actual al entrar y lo manda al soltar el slider -->
         <label for="volumen">Volumen <span id="volumen-val">—</span></label>
         <input type="range" id="volumen" min="0" max="100" value="80">
-        <!-- Brillo de los LEDs: escala TODO lo que corra en el Arduino -->
+        <label class="casilla"><input type="checkbox" id="sonar-vol"> Sonar al cambiar volumen</label>
+        <!-- Brillo de los LEDs: lo aplica la Raspberry Pi a todas las animaciones (no al monedero ni al relé) -->
         <label for="brillo">Brillo LEDs <span id="brillo-val">—</span></label>
         <input type="range" id="brillo" min="0" max="255" value="255">
         <!-- Prueba de sonido: tono suave por canal, para verificar los altavoces L/R -->
@@ -124,10 +126,9 @@
           <option value="400">$400 — 4 monedas / crédito</option>
         </select>
         <h3>Reiniciar servicios</h3>
-        <div class="botones tres">
+        <div class="botones">
           <button id="btn-frontend" class="secondary">Frontend</button>
-          <button id="btn-monedero" class="secondary">Monedero</button>
-          <button id="btn-arduino" class="secondary">Arduino</button>
+          <button id="btn-monedero" class="secondary" title="Lo recalibra: corta y devuelve su alimentación con el solenoide activo">Monedero</button>
         </div>
       </article>
 
@@ -143,7 +144,7 @@
           <button id="btn-reiniciar" class="peligro">Reiniciar cabina</button>
           <button id="btn-apagar" class="peligro outline" title="Así NO se podrá encender por red">Apagar</button>
         </div>
-        <small>Suspender permite encenderla luego por red; apagar no.</small>
+        <small>Reiniciar reinicia también la Raspberry Pi (luces y monedero); el menú vuelve cuando las luces responden. Suspender (o apagar) apaga también las luces y el monedero; suspender permite encenderla luego por red, apagar no.</small>
       </article>
     </div>
 
@@ -256,7 +257,9 @@ function arrancarPanel() {
     $("volumen-val").textContent = (d.nivel != null ? d.nivel : "?") + " %";
   });
   $("volumen").oninput  = () => { $("volumen-val").textContent = $("volumen").value + " %"; };
-  $("volumen").onchange = () => accion("/api/volumen", { nivel: Number($("volumen").value) });
+  // con la casilla marcada, la cabina suena coin.wav al nuevo volumen (apagada por defecto)
+  $("volumen").onchange = () => accion("/api/volumen",
+    { nivel: Number($("volumen").value), sonar: $("sonar-vol").checked });
 
   // brillo de los LEDs: igual que el volumen. Escala cualquier animacion/juego en marcha.
   fetch("/api/leds/brillo").then((r) => r.json()).then((d) => {
@@ -276,13 +279,13 @@ function arrancarPanel() {
   $("btn-menu-fe").onclick   = () => accion("/api/frontend/menu"); // menú de Attract
   $("btn-salir").onclick    = () => accion("/api/juego/salir");
   $("btn-monedero").onclick = () => accion("/api/monedero/reiniciar");
-  $("btn-arduino").onclick = () => accion("/api/arduino/reiniciar");
   $("btn-frontend").onclick = () => accion("/api/frontend/reiniciar");
   $("btn-reiniciar").onclick = () => {
-    if (confirm("¿Reiniciar la cabina?")) accion("/api/accion/reiniciar");
+    if (confirm("¿Reiniciar la cabina? También se reinicia la Raspberry Pi (luces y monedero)."))
+      accion("/api/accion/reiniciar");
   };
   $("btn-suspender").onclick = () => {
-    if (confirm("¿Suspender la cabina? (luego se puede encender por red)"))
+    if (confirm("¿Suspender la cabina? Las luces y el monedero se apagan con ella. Luego se puede encender por red."))
       accion("/api/accion/suspender");
   };
   $("btn-apagar").onclick = () => {

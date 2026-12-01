@@ -23,6 +23,10 @@
 # va, se cierra el rele (sin nadie que mande, la ranura no debe aceptar monedas)
 # y se vuelve a la animacion de atraccion, como el Arduino al reiniciarse.
 #
+# Si en SILENCIO segundos no llega nada (cabina suspendida o apagada), todos los
+# canales se apagan y el PCA se duerme. Al volver a oir a la cabina se despierta
+# y el monedero recalibra: alimentacion de vuelta con el solenoide activo.
+#
 # Sin dependencias: el I2C va por ioctl sobre /dev/i2c-1 (el usuario ubuntu
 # esta en dialout, dueno del dispositivo).
 #
@@ -43,6 +47,17 @@ PERMITIDOS = set(os.environ.get("PERMITIDOS", "10.55.0.2 10.55.0.1 127.0.0.1").s
 BUS = os.environ.get("I2C_BUS", "/dev/i2c-1")
 DIRECCION = 0x40
 FRAME = 0.017            # ~58 fotogramas/s, el ritmo del loop del Arduino
+# Sin noticias de la cabina en este rato (moneyBank.py manda un latido por
+# segundo) es que esta suspendida o apagada: el PCA se apaga y se duerme.
+SILENCIO = 10.0
+# Recalibrar el monedero al despertar: la MISMA secuencia que el reinicio del
+# monedero de moneyBank.py (rebootMoneyBank), medida por Eloy. Solenoide activo,
+# alimentacion cortada CORTE_MS, alimentacion de vuelta y solenoide fuera a los
+# CALIBRA_MS exactos: el monedero arranca con el solenoide activo 0,53 s. Con
+# mas rato (la primera version lo dejaba 2,03 s con alimentacion) calibra mal y
+# cuenta 2 monedas por cada una.
+CORTE_MS = 1500
+CALIBRA_MS = 2030
 
 NUM_LEDS = 13
 CANAL_MONEDERO = 13      # ALIMENTACION del monedero: on/off, sin brillo
@@ -110,6 +125,15 @@ class PCA:
         self._w(0x00, 0xA0)                              # reiniciar el PWM
         self.ultimo = None
 
+    def dormir(self):
+        """Todo apagado (monedero y rele incluidos) y el oscilador parado. Al
+        volver, escribir() lo reabre con abrir(), que lo despierta."""
+        if self.fd is None:
+            self.abrir()
+        self._w(0xFA, 0, 0, 0, 0x10)                     # ALL_LED: FULL OFF
+        self._w(0x00, 0x30)                              # MODE1: dormir (con auto-incremento)
+        self.cerrar()
+
     def _w(self, *b):
         os.write(self.fd, bytes(b))
 
@@ -152,6 +176,9 @@ class Luces:
         self.fx_t = 0
         self.ms = 0
         self._anterior, self._inicio = -1, 0
+        self.rele = False                  # lo ultimo que pidio la cabina con M
+        self.fin_calibrado = None
+        self.encender_monedero = None      # durante la recalibracion: cuando vuelve la corriente
         self.fijar(CANAL_MONEDERO, 4095)   # alimentacion del monedero SIEMPRE on
         self.fijar(CANAL_RELE, 0)          # ranura cerrada hasta que manden M1
 
@@ -202,7 +229,9 @@ class Luces:
         c, arg = texto[0], texto[1:]
         try:
             if c == "M":
-                self.fijar(CANAL_RELE, 4095 if int(arg) != 0 else 0)
+                self.rele = int(arg) != 0
+                if self.fin_calibrado is None:   # calibrando, el rele espera a terminar
+                    self.fijar(CANAL_RELE, 4095 if self.rele else 0)
             elif c == "R":
                 self.fijar(CANAL_MONEDERO, 4095 if int(arg) != 0 else 0)
             elif c == "L":
@@ -246,11 +275,30 @@ class Luces:
 
     def sin_cliente(self):
         """El demonio se fue: ranura cerrada y atraccion."""
+        self.rele, self.fin_calibrado = False, None
+        if self.encender_monedero is not None:     # a media calibracion: corriente de vuelta
+            self.encender_monedero = None
+            self.fijar(CANAL_MONEDERO, 4095)
         self.fijar(CANAL_RELE, 0)
         self.linea("A8")
 
+    def calibrar_monedero(self):
+        """Tras dormir, el monedero estuvo sin alimentacion: se recalibra con la
+        secuencia de Eloy (ver CORTE_MS) y luego el rele queda como lo pida M."""
+        ahora = self.reloj()
+        self.fijar(CANAL_MONEDERO, 0)              # sigue cortada CORTE_MS
+        self.fijar(CANAL_RELE, 4095)               # solenoide activo
+        self.encender_monedero = ahora + CORTE_MS
+        self.fin_calibrado = ahora + CALIBRA_MS
+
     # --- el fotograma ---
     def frame(self):
+        if self.encender_monedero is not None and self.reloj() >= self.encender_monedero:
+            self.encender_monedero = None
+            self.fijar(CANAL_MONEDERO, 4095)       # alimentacion de vuelta: calibra
+        if self.fin_calibrado is not None and self.reloj() >= self.fin_calibrado:
+            self.fin_calibrado = None
+            self.fijar(CANAL_RELE, 4095 if self.rele else 0)
         if self.modo == M_ANIM:
             if self.anim == 8:
                 if self.reloj() - self.ultimo_cambio_show >= 8000:
@@ -538,6 +586,7 @@ def servir():
     pca, luces = PCA(), Luces()
     srv = None
     cliente, buf = None, b""
+    ultimo_dato, dormida = time.monotonic(), False
     while True:
         inicio = time.monotonic()
 
@@ -581,6 +630,7 @@ def servir():
                 datos = cliente.recv(4096)
                 if datos:
                     buf += datos
+                    ultimo_dato = inicio
                 else:
                     cerrado = True
             except BlockingIOError:
@@ -598,6 +648,23 @@ def servir():
                 cliente = None
                 luces.sin_cliente()
                 log("cliente desconectado: rele cerrado, vuelvo a la atraccion")
+
+        callada = inicio - ultimo_dato > SILENCIO
+        if callada and not dormida:
+            try:
+                pca.dormir()
+                dormida = True
+                log("%d s sin noticias de la cabina: PCA apagado y dormido" % SILENCIO)
+            except OSError as e:
+                log("error de I2C al dormir (%s), reintento" % e)
+                pca.cerrar()
+        elif not callada and dormida:
+            dormida = False
+            luces.calibrar_monedero()
+            log("la cabina volvio: PCA despierto, recalibro el monedero")
+        if dormida:
+            time.sleep(FRAME)
+            continue
 
         luces.frame()
         try:
@@ -658,6 +725,29 @@ def self_check():
     l.linea("M1")
     l.sin_cliente()
     assert l.canal[CANAL_RELE] == 0 and l.modo == M_ANIM and l.anim == 8
+
+    # despertar: la secuencia de Eloy. Solenoide activo y corriente cortada
+    # CORTE_MS; corriente de vuelta; solenoide fuera a los CALIBRA_MS.
+    l.canal[CANAL_MONEDERO] = 0
+    l.calibrar_monedero()
+    assert l.canal[CANAL_MONEDERO] == 0 and l.canal[CANAL_RELE] == 4095
+    l.linea("M1")
+    l.linea("M0")                              # llega mientras calibra: espera
+    avanzar(17, CORTE_MS // 17 - 2)
+    assert l.canal[CANAL_MONEDERO] == 0, "la corriente volvio antes del corte"
+    avanzar(17, 4)
+    assert l.canal[CANAL_MONEDERO] == 4095, "la corriente no volvio tras el corte"
+    assert l.canal[CANAL_RELE] == 4095, "el solenoide tiene que seguir activo al volver la corriente"
+    avanzar(17, (CALIBRA_MS - CORTE_MS) // 17 - 6)
+    assert l.canal[CANAL_RELE] == 4095, "el solenoide se apago antes de tiempo"
+    avanzar(17, 6)                             # ya pasados los CALIBRA_MS
+    assert l.canal[CANAL_RELE] == 0, "tras calibrar debe quedar como pidio M (M0)"
+    l.linea("M1")
+    assert l.canal[CANAL_RELE] == 4095
+    l.calibrar_monedero()
+    avanzar(17, CALIBRA_MS // 17 + 2)
+    assert l.canal[CANAL_RELE] == 4095, "con M1 el rele sigue abierto tras calibrar"
+    l.linea("M0")
 
     l.canal = [0] * 16
     l.canal[2] = 100

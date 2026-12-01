@@ -21,8 +21,11 @@ Config por entorno (o por pi/portero.service):
   PUERTO      puerto en que escucha el portero            (def 8081; nginx atiende 80 y 8080)
 """
 
+import json
 import os
 import socket
+import subprocess
+import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -117,7 +120,10 @@ class Portero(BaseHTTPRequestHandler):
             if not cabina_viva():
                 return self._json({"ok": False, "cabina_online": False,
                                    "error": "la cabina esta apagada"}, 503)
-            return self._proxy()
+            estado, cuerpo = self._proxy()
+            if self.path == "/api/accion/reiniciar" and self.command == "POST":
+                self._reiniciar_pi_si(estado, cuerpo)
+            return
         # Todo lo demas es la GUI: la sirve el propio Pi (haya cabina o no).
         return self._static(self.path)
 
@@ -160,7 +166,8 @@ class Portero(BaseHTTPRequestHandler):
         except urllib.error.HTTPError as e:
             resp = e                      # reenvia tambien los 4xx/5xx del backend
         except OSError as ex:
-            return self._json({"ok": False, "error": "cabina: %s" % ex}, 502)
+            self._json({"ok": False, "error": "cabina: %s" % ex}, 502)
+            return 502, None
 
         self.close_connection = True      # una conexion por peticion: simple y correcto
         self.send_response(resp.status)
@@ -177,6 +184,7 @@ class Portero(BaseHTTPRequestHandler):
         # Video en vivo (MJPEG o MP4/H.264 fragmentado): trozos pequenos y flush para
         # poco retardo (un read grande acumularia varios cuadros antes de soltarlos).
         es_video = "multipart/x-mixed-replace" in ct or ct.startswith("video/")
+        primero = None                    # primer trozo del cuerpo (JSON corto)
         try:
             if es_sse:
                 for linea in resp:          # readline: cede cada linea al instante
@@ -192,6 +200,8 @@ class Portero(BaseHTTPRequestHandler):
                     trozo = leer(tam)
                     if not trozo:
                         break
+                    if primero is None:
+                        primero = trozo
                     self.wfile.write(trozo)
                     self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError, socket.timeout):
@@ -201,6 +211,21 @@ class Portero(BaseHTTPRequestHandler):
                 resp.close()   # corta el stream a la cabina -> Flask mata ffmpeg
             except Exception:
                 pass
+        return resp.status, primero
+
+    def _reiniciar_pi_si(self, estado, cuerpo):
+        """La Pi lleva las luces, el rele y el monedero: se reinicia CON la cabina
+        (y solo si la cabina acepto la orden, que es quien comprueba login y CSRF).
+        La cabina no abre el frontend hasta que vuelven las luces
+        (arduino/esperar_luces.sh), asi nadie juega con la ranura sin control."""
+        try:
+            ok = estado == 200 and json.loads(cuerpo or b"{}").get("ok") is True
+        except ValueError:
+            ok = False
+        if ok:
+            # unos segundos para que la respuesta salga y la cabina empiece a apagarse
+            threading.Timer(5, subprocess.run,
+                            [["sudo", "-n", "systemctl", "reboot"]]).start()
 
     do_GET = do_POST = do_PUT = do_DELETE = _manejar
 
