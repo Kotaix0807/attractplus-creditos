@@ -61,7 +61,10 @@
          Wake-on-LAN SIN iniciar sesion (el login no funciona con la cabina caida). -->
     <div id="apagada" class="oculto">
       <p><strong>La cabina está apagada.</strong></p>
-      <button id="btn-encender">Encender cabina</button>
+      <div class="botones">
+        <button id="btn-encender">Encender cabina</button>
+        <button class="secondary" onclick="location.reload()">Recargar página</button>
+      </div>
       <small id="encender-msg"></small>
     </div>
   </section>
