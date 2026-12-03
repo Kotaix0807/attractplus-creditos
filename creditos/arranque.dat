@@ -54,7 +54,11 @@
 # su test de arranque la placa TIRA las monedas, asi que dejar pulsar ahi seria
 # cobrar por nada. Si un juego tarda mas de la cuenta, subele los segundos.
 #
-# Dos claves mas, para casos concretos:
+# Claves para casos concretos:
+#
+# filtro=0 el juego lee el boton de moneda fisico tal cual. Por defecto
+# recibe un pulso limpio por moneda (el monedero parpadea y el juego
+# contaba dos); mwalk lo necesita porque ignora las monedas simuladas.
 #
 # nvram=0 el juego no guarda su NVRAM al salir. Es para los que arrancan
 # con los creditos de la sesion anterior (mwalk, tapper). Ojo:
@@ -113,7 +117,7 @@ sf2 segundos=14.5 velocidad=0
 # hay es sfiii3, que arranca del CHD tras grabar la flash una vez.
 sfiii3 segundos=25 velocidad=0
 simpsons2p segundos=10.6 velocidad=0 video=16
-mwalk velocidad=0 videodura=16 segundos=11.8 nvram=0
+mwalk velocidad=0 videodura=16 segundos=11.8 nvram=0 filtro=0
 # Berzerk guarda los creditos en su NVRAM y NO se ha podido localizar el
 # contador: 8a3 sube con cada moneda pero no es el almacen (escribirle 0 y
 # reiniciar deja los creditos puestos). Aqui nvram=0 SI vale, y esta medido:

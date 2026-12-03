@@ -36,6 +36,7 @@
 --   GA_GRACIA    frames tras el arranque en que se sigue barriendo (600)
 --   GA_ASENTAR   frames que se deja asentar la RAM antes de contar (180)
 --   GA_CERROJO   0 para no cerrar el boton de moneda nunca
+--   GA_FILTRO    0 para que el juego lea el boton de moneda sin filtrar
 --   GA_MONEDA    token de la entrada de moneda (COIN1)
 --   GA_VERBOSO   1 para mensajes de diagnostico (lo lee creditos.lua)
 --   Y las del arranque, que tambien van en arranque.dat (ver abajo):
@@ -172,6 +173,10 @@ return function(MI_DIR, log, AJU)
 	-- nvram=0: el juego no guarda su NVRAM (los que arrancan con creditos de la
 	-- sesion anterior). Pierde tambien las puntuaciones: por eso va por juego.
 	C.GUARDAR_NVRAM = ajuste('nvram', nil, 1) ~= 0
+
+	-- filtro=0: el juego lee el boton de moneda fisico tal cual, sin filtrar
+	-- (mwalk ignora set_value en su COIN1: con filtro no le entraria ninguna).
+	C.FILTRO = C.CERROJO and ajuste('filtro', 'GA_FILTRO', 1) ~= 0
 
 	-- Creditos que admite la placa: al llegar se cierra el boton (la placa tira
 	-- las monedas en silencio). 9 para todos (decision de Eloy 2026-11-17),

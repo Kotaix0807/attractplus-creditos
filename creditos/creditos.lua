@@ -338,6 +338,11 @@ function paso.moneda_del_jugador(e)
 		return
 	end
 
+	if e.filtrar then   -- el boton fisico no llega al juego: se le entrega la moneda
+		e.restantes = (e.restantes or 0) + 1
+		if e.fase == 'fin' then empezar_insercion(e) end
+	end
+
 	if e.aviso then e.aviso.entra(CREDITOS_POR) end
 	e.metidos = e.metidos + CREDITOS_POR
 	-- Un ingreso: se apunta 1 MONEDA (los ingresos del panel son monedas x
@@ -610,6 +615,14 @@ if C.VIGILAR then
 		if C.CERROJO and CER and okd and orig then
 			local vacia = emu.input_seq()
 			local avisado = false
+			-- Deja el campo sin el boton fisico. Comprueba que surtio efecto: si el
+			-- juego (o su .cfg) trae una secuencia propia, defseq no manda
+			-- (ioport.cpp, seq()). Devuelve ok y los codigos que quedan.
+			local function desconectar()
+				CAMPO:set_default_input_seq('standard', vacia)
+				local okc, ef = pcall(function() return CAMPO:input_seq('standard').length end)
+				return okc and (ef == 0), ef
+			end
 			e.cerrojo = CER.nuevo{
 				lleno = function()
 					local g = GA_ESTADO
@@ -622,22 +635,36 @@ if C.VIGILAR then
 					return maquina_llena(g)
 				end,
 				bloquear = function()
-					CAMPO:set_default_input_seq('standard', vacia)
-					-- Comprobar que surtio efecto: si el juego (o su .cfg) trae una
-					-- secuencia propia, defseq no manda (ioport.cpp, seq()).
-					local okc, ef = pcall(function() return CAMPO:input_seq('standard').length end)
-					if okc and (ef ~= 0) and not avisado then
+					if GA_ESTADO.filtrar then return end   -- ya esta desconectado
+					local bien, ef = desconectar()
+					if not bien and not avisado then
 						avisado = true
-						log('AVISO: el cerrojo no ha surtido efecto (la secuencia sigue con %d '
-							.. 'codigos). El boton de moneda no queda bloqueado.', ef)
+						log('AVISO: el cerrojo no ha surtido efecto (la secuencia sigue con %s '
+							.. 'codigos). El boton de moneda no queda bloqueado.', tostring(ef))
 					end
 				end,
-				soltar = function() CAMPO:set_default_input_seq('standard', orig) end,
+				soltar = function()
+					if not GA_ESTADO.filtrar then CAMPO:set_default_input_seq('standard', orig) end
+				end,
 				log = log,
 			}
 			-- Copia local: cuando se ejecute, GA_ESTADO ya sera el siguiente.
 			e.deshaceres[#e.deshaceres + 1] = function() CAMPO:set_default_input_seq('standard', orig) end
 			log('cerrojo puesto: el boton se cierra mientras arranca y con la maquina llena')
+			-- Moneda filtrada (2026-12-02): el contacto del monedero (HS-632 en
+			-- SLOW) parpadea a mitad del pulso, y el juego contaba cada parpadeo
+			-- como una moneda (dkong: 5 monedas, 9 creditos). El juego deja de leer
+			-- el boton fisico y recibe un pulso limpio por cada moneda que el
+			-- detector, con su antirrebote, da por buena (moneda_del_jugador).
+			if C.FILTRO then
+				if desconectar() then
+					e.filtrar = true
+					log('moneda filtrada: el juego recibe un pulso limpio por moneda')
+				else
+					CAMPO:set_default_input_seq('standard', orig)
+					log('AVISO: no puedo desconectar el boton de moneda: llega al juego sin filtrar')
+				end
+			end
 		elseif C.CERROJO and CER then
 			log('no puedo leer la secuencia por defecto de la moneda (%s): sin cerrojo', tostring(orig))
 		end
